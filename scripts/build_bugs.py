@@ -26,13 +26,13 @@ WORK = ROOT / "benchmarks" / "work"
 BUGS_ROOT = ROOT / "benchmarks" / "BugsInPy" / "projects"
 
 BUGS = [
-    {"project": "tqdm", "bug": 1, "venv": "tqdm_1", "packages": ["tqdm"]},
-    {"project": "tqdm", "bug": 2, "venv": "tqdm_1", "packages": ["tqdm"]},
-    {"project": "tqdm", "bug": 4, "venv": "tqdm_1", "packages": ["tqdm"]},
-    {"project": "tqdm", "bug": 5, "venv": "tqdm_1", "packages": ["tqdm"]},
-    {"project": "tqdm", "bug": 6, "venv": "tqdm_1", "packages": ["tqdm"]},
-    {"project": "tqdm", "bug": 8, "venv": "tqdm_1", "packages": ["tqdm"]},
-    {"project": "tqdm", "bug": 9, "venv": "tqdm_1", "packages": ["tqdm"]},
+    {"project": "tqdm", "bug": 1, "venv": "tqdm_1", "packages": ["tqdm"], "max_mutants": 400},
+    {"project": "tqdm", "bug": 2, "venv": "tqdm_1", "packages": ["tqdm"], "max_mutants": 400},
+    {"project": "tqdm", "bug": 4, "venv": "tqdm_1", "packages": ["tqdm"], "max_mutants": 400},
+    {"project": "tqdm", "bug": 5, "venv": "tqdm_1", "packages": ["tqdm"], "max_mutants": 400},
+    {"project": "tqdm", "bug": 6, "venv": "tqdm_1", "packages": ["tqdm"], "max_mutants": 400},
+    {"project": "tqdm", "bug": 8, "venv": "tqdm_1", "packages": ["tqdm"], "max_mutants": 400},
+    {"project": "tqdm", "bug": 9, "venv": "tqdm_1", "packages": ["tqdm"], "max_mutants": 400},
     {"project": "thefuck", "bug": 1, "venv": "thefuck_5", "packages": ["thefuck"]},
     {"project": "thefuck", "bug": 2, "venv": "thefuck_5", "packages": ["thefuck"]},
     {"project": "thefuck", "bug": 5, "venv": "thefuck_5", "packages": ["thefuck"]},

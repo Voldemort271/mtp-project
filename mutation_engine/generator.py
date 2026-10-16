@@ -44,6 +44,7 @@ def generate_mutants(
     limit: int | None = None,
     seed: int = 0,
     mode: str = "uniform",
+    only_lines: set[int] | None = None,
 ) -> list[dict]:
     """Return one entry per distinct mutant.
 
@@ -60,10 +61,16 @@ def generate_mutants(
       mutants are kept. Lines with more mutation sites win more budget, which
       is legitimate (complex lines hold more real faults) but covers fewer
       distinct lines in large files.
-    - ``"stratified_floor"``: candidates are round-robin'd across lines, taking
-      at most one distinct mutant per candidate before moving on, so the budget
-      covers as many distinct lines as possible before deepening any line. This
-      maximizes fault-line coverage but reduces per-line mutant density.
+    - ``"stratified_floor"``: candidates are round-robin'd across lines, and
+      every line gets one mutant before any line is deepened (replacement
+      variants are interleaved across candidates), so the budget covers as many
+      distinct lines as possible first, then adds per-line density. This
+      maximizes fault-line coverage while still emitting multiple variants per
+      covered line.
+
+    ``only_lines`` restricts mutation to the given source lines (mutants on any
+    other line are never generated). Used by diagnostics to mutate just the
+    fault line without paying the whole-file generation cost.
 
     The default remains fault-agnostic uniform sampling.
     """
@@ -73,6 +80,8 @@ def generate_mutants(
         visitor.candidates,
         key=lambda c: (c.line, c.index if c.index is not None else -1),
     )
+    if only_lines is not None:
+        candidates = [c for c in candidates if c.line in only_lines]
     if limit is None:
         candidates = list(candidates)
     elif mode == "uniform":
@@ -84,36 +93,58 @@ def generate_mutants(
 
     mutants: list[dict] = []
     seen_sources: set[str] = set()
-    for candidate in candidates:
-        operator = candidate.detail or "reshape"
-        yielded = False
-        for detail, replacement in _replacements(module, candidate):
-            mutant_module = _apply(module, candidate.node, replacement)
-            new_source = mutant_module.code
-            if new_source == source_text or new_source in seen_sources:
-                continue
-            seen_sources.add(new_source)
-            mutants.append(
-                {
-                    "mutant_id": (
-                        f"L{candidate.line}-{candidate.mutation_type}-"
-                        f"{detail or 'swap'}-{len(mutants)}"
-                    ),
-                    "line": candidate.line,
-                    "mutation_type": candidate.mutation_type,
-                    "operator": operator,
-                    "detail": detail,
-                    "function": candidate.function,
-                    "source": new_source,
-                }
-            )
-            yielded = True
-            if limit is not None and len(mutants) >= limit:
-                return mutants
-            if mode == "stratified_floor":
-                # at most one distinct mutant per candidate: maximize line spread
+
+    def _emit(candidate: Candidate, detail, replacement) -> bool:
+        """Apply one replacement; return True if a new mutant was added."""
+        mutant_module = _apply(module, candidate.node, replacement)
+        new_source = mutant_module.code
+        if new_source == source_text or new_source in seen_sources:
+            return False
+        seen_sources.add(new_source)
+        mutants.append(
+            {
+                "mutant_id": (
+                    f"L{candidate.line}-{candidate.mutation_type}-"
+                    f"{detail or 'swap'}-{len(mutants)}"
+                ),
+                "line": candidate.line,
+                "mutation_type": candidate.mutation_type,
+                "operator": candidate.detail or "reshape",
+                "detail": detail,
+                "function": candidate.function,
+                "source": new_source,
+            }
+        )
+        return True
+
+    if mode == "stratified_floor":
+        # Emit one mutant per mutatable line first (full line coverage), then
+        # deepen: interleave the next replacement of every candidate across the
+        # remaining budget. Previously each candidate kept only its *first*
+        # replacement, so a fault line whose flipping mutation was e.g. the
+        # third string variant was never expressed.
+        per_candidate: list[tuple[Candidate, list]] = [
+            (candidate, list(_replacements(module, candidate)))
+            for candidate in candidates
+        ]
+        depth = 0
+        while per_candidate:
+            advanced = False
+            for candidate, replacements in per_candidate:
+                if depth < len(replacements):
+                    advanced = True
+                    _emit(candidate, *replacements[depth])
+                    if limit is not None and len(mutants) >= limit:
+                        return mutants
+            if not advanced:
                 break
-        _ = yielded
+            depth += 1
+    else:
+        for candidate in candidates:
+            for detail, replacement in _replacements(module, candidate):
+                _emit(candidate, detail, replacement)
+                if limit is not None and len(mutants) >= limit:
+                    return mutants
     return mutants
 
 
@@ -347,7 +378,7 @@ def _string_replacements(node: cst.SimpleString):
         value = node.evaluated_value
     except Exception:
         return
-    if value is None:
+    if not isinstance(value, str):
         return
     variants = {
         "empty": "",
