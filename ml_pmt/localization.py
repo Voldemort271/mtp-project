@@ -13,13 +13,20 @@ def rank_suspicious_lines(
     baseline_test_results: Mapping[str, str],
     *,
     universe: dict[int, float] | None = None,
+    aggregation: str = "mean",
 ) -> pd.DataFrame:
     """Rank source lines using expected per-test outcome-change probabilities.
 
     ``pair_predictions`` must have ``line_number``, ``test_id``, and
-    ``probability`` columns. If multiple mutants target one line, the maximum
-    probability per (line, test) is used, as specified for version 1 in the
-    project design. Tests absent from a line's prediction rows contribute 0.
+    ``probability`` columns. If multiple mutants target one line, their
+    probabilities are collapsed per (line, test) using ``aggregation``:
+
+    - ``"mean"`` (default): average probability. Robust to the number of
+      mutants per line; ``max`` over-inflates every line under dense sampling
+      (one spurious high prediction dominates), which empirically degrades MRR.
+    - ``"max"``: maximum probability (the original v1 behavior).
+
+    Tests absent from a line's prediction rows contribute 0.
 
     When ``universe`` is given (``{line: ochiai_score}`` for the full covered
     line set), lines with no mutants are appended with their Ochiai score as
@@ -76,9 +83,16 @@ def rank_suspicious_lines(
         raise ValueError("probability values must be between 0 and 1")
     predictions["probability"] = probabilities
 
-    # Version 1: one test contributes at most once to a source (file, line).
+    # Collapse multiple mutants per (file, line, test) with the chosen
+    # aggregation. "mean" is robust to per-line mutant density; "max" matches
+    # the original v1 behavior but saturates under dense sampling.
     group_cols = (["file"] if has_file else []) + ["line_number", "test_id"]
-    collapsed = predictions.groupby(group_cols, as_index=False)["probability"].max()
+    if aggregation == "mean":
+        collapsed = predictions.groupby(group_cols, as_index=False)["probability"].mean()
+    elif aggregation == "max":
+        collapsed = predictions.groupby(group_cols, as_index=False)["probability"].max()
+    else:
+        raise ValueError(f"Unknown aggregation {aggregation!r}")
     rows: list[dict[str, float | int | str]] = []
     for key, line_predictions in collapsed.groupby(
         (["file", "line_number"] if has_file else ["line_number"])

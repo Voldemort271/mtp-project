@@ -117,7 +117,7 @@ def test_predict_and_rank_runs_the_full_inference_path():
     assert ranked["suspiciousness"].between(0, 1).all()
 
 
-def test_ranker_matches_worked_example_and_uses_max_per_line_test():
+def test_ranker_matches_worked_example_and_uses_mean_per_line_test():
     predictions = pd.DataFrame(
         [
             # Line 3 / M3
@@ -125,7 +125,7 @@ def test_ranker_matches_worked_example_and_uses_max_per_line_test():
             (3, "T2", 0.15),
             (3, "T3", 0.02),
             (3, "T4", 0.85),
-            # A second line-3 mutant cannot cause T1 to be counted twice.
+            # A second line-3 mutant: mean collapses T1 to (0.90+0.70)/2.
             (3, "T1", 0.70),
             # Line 6 / M6
             (6, "T1", 0.02),
@@ -139,6 +139,37 @@ def test_ranker_matches_worked_example_and_uses_max_per_line_test():
     ranked = rank_suspicious_lines(
         predictions,
         {"T1": "fail", "T2": "pass", "T3": "pass", "T4": "fail"},
+    )
+
+    assert ranked["line_number"].tolist() == [3, 6]
+    assert ranked.loc[0, "f_killed"] == pytest.approx(1.65)
+    assert ranked.loc[0, "p_killed"] == pytest.approx(0.17)
+    assert ranked.loc[0, "suspiciousness"] == pytest.approx(0.864835, abs=1e-6)
+    assert ranked.loc[1, "f_killed"] == pytest.approx(0.04)
+    assert ranked.loc[1, "p_killed"] == pytest.approx(0.82)
+    assert ranked.loc[1, "suspiciousness"] == pytest.approx(0.0305, abs=1e-4)
+
+
+def test_ranker_max_aggregation_matches_v1():
+    predictions = pd.DataFrame(
+        [
+            (3, "T1", 0.90),
+            (3, "T2", 0.15),
+            (3, "T3", 0.02),
+            (3, "T4", 0.85),
+            (3, "T1", 0.70),
+            (6, "T1", 0.02),
+            (6, "T2", 0.02),
+            (6, "T3", 0.80),
+            (6, "T4", 0.02),
+        ],
+        columns=["line_number", "test_id", "probability"],
+    )
+
+    ranked = rank_suspicious_lines(
+        predictions,
+        {"T1": "fail", "T2": "pass", "T3": "pass", "T4": "fail"},
+        aggregation="max",
     )
 
     assert ranked["line_number"].tolist() == [3, 6]
