@@ -2,7 +2,10 @@
 
 A fault-localization pipeline for Python that **predicts** mutation-testing outcomes with a lightweight ML model instead of executing every mutant, delivering a behavioral (mutation-based) signal that beats real MBFL at near-spectrum-based (SBFL) cost.
 
-It is evaluated on real BugsInPy bugs. Current slice: **32 bugs** across `tqdm`, `thefuck`, and `black` (with their fixed versions as clean training groups), ~25,500 test–mutant pairs, 296 known fault lines. The mutation engine covers operator swaps, literals, negation, argument removal, and index perturbation. The build is deterministic (sandboxed mutant runs, fixed hash seed, flaky-cell guard) and parallelized.
+It is evaluated on real BugsInPy bugs. Current slice: **38 bugs** across `tqdm`, `thefuck`, and `black` (with their fixed versions as clean training groups), **281,134 test–mutant pairs**, 306 known fault lines, and **18 operator families**. The mutation engine covers operator swaps, literals, negation, argument removal, index perturbation, string/regex perturbations, and more. The build is deterministic (sandboxed mutant runs, fixed hash seed, flaky-cell guard, fault-agnostic sampling) and parallelized.
+
+> Historical results and the changelog are preserved in
+> [`docs/RESULTS_HISTORY.md`](docs/RESULTS_HISTORY.md).
 
 ---
 
@@ -25,7 +28,7 @@ uv run python scripts/mlpmt.py compare      # model-configuration comparison
 uv run python scripts/mlpmt.py demo         # synthetic smoke demo
 
 # line scoring can be the fixed Metallaxis formula (default) or a learned
-# two-stage ranker (pair model + line ranker), which improves MRR on the slice:
+# two-stage ranker (pair model + line ranker):
 uv run python scripts/mlpmt.py train --scoring two-stage
 uv run python scripts/mlpmt.py evaluate --scoring two-stage
 
@@ -74,10 +77,10 @@ Fault localization ranks source lines by how likely they contain the bug. Two fa
 - **SBFL** (Ochiai, Tarantula): one coverage run; ranks lines by how much failing tests execute them. Cheap and strong when the failing test's executed lines distinguish the fault, but coverage is a weak signal when many lines share the same execution path.
 - **MBFL** (Metallaxis): ranks lines whose *mutants change test outcomes* — a behavioral signal. It is more accurate than SBFL **when a rich mutation operator set can express the fault** (a mutant on the fault line flips a failing test), but that advantage is expensive: every mutant must be executed against the test suite.
 
-The results on this slice qualify that "MBFL is more accurate" claim: even with our operator set (MOR, ROOR, COR, ASR, LCR, NOTR, AAR, INX, TSM, FCS), many faults have no outcome-flipping mutant, so real MBFL (MRR 0.41) does **not** beat SBFL (0.83). The lesson is not that MBFL is weak, but that the mutation signal only pays off where the operators can express the fault. That motivates this architecture:
+The results on this slice qualify that "MBFL is more accurate" claim: even with our 18-operator set, most faults have no outcome-flipping mutant, so real MBFL (MRR 0.26) does **not** beat SBFL (0.51). The lesson is not that MBFL is weak, but that the mutation signal only pays off where the operators can express the fault. The more precise finding — the one this project is built around — is that **the mutation signal and the coverage signal are complementary**:
 
 - **ML-PMT** learns to *predict* mutation outcomes, so the behavioral signal can be had at SBFL-like cost instead of paying per-mutant execution.
-- **The hybrid** fuses the predicted-mutation signal onto SBFL's coverage universe. It does not beat SBFL on MRR, but it has the best mean-rank and Top-10 — a developer inspects fewer positions to find a fault — and it matches ML-PMT's low cost.
+- **The hybrid** fuses the predicted-mutation signal onto SBFL's coverage universe. It is the best overall method (MRR 0.758) *because* it captures both regimes: SBFL's coverage wins when coverage is discriminative, ML-PMT's mutation prediction wins when coverage is diffuse (see [Performance comparison](#performance-comparison)).
 
 The premise remains the standard MBFL assumption — lines whose synthetic mutants perturb test outcomes are more likely to hold the real fault — with the executions moved from inference into a one-time, amortized training step.
 
@@ -89,7 +92,7 @@ Four stages, wired end to end:
 
 | Stage | Module | What it does |
 |---|---|---|
-| Mutation engine | `mutation_engine/` | LibCST transformers generate mutants: **MOR** (`+ - * / @`), **ROOR** (`== != < <= > >=`, `in`, `is`), **COR** (`and`/`or`), **ASR** (`+= -= *= /=`), **LCR** (numeric/boolean literals), **NOTR** (`not` insert/remove), **AAR** (argument removal), **INX** (index/slice perturbation), **TSM** (reshape args), **FCS** (call swaps). Operators are attributed to the operator token's line so multi-line boolean expressions localize correctly. |
+| Mutation engine | `mutation_engine/` | LibCST transformers generate mutants across 18 operator families: **MOR** (`+ - * / @`), **ROOR** (`== != < <= > >=`, `in`, `is`), **COR** (`and`/`or`), **ASR** (`+= -= *= /=`), **LCR** (numeric/boolean literals), **NOTR** (`not`), **AAR** (argument removal), **INX** (index/slice), **UOI** (unary insert/remove), **LVR** (literal-value), **SCP** (string/regex), **ATTR**, **CDR**, **RTR**, **ARC**, **EXM**, **SVR**, **BOR**. Operators are attributed to the operator token's line so multi-line boolean expressions localize correctly. |
 | Execution runner | `execution/` | Runs real pytest per mutant in a subprocess; per-test results from junitxml and per-test line coverage from pytest-cov contexts. (`runner.py` is the in-process runner for the synthetic demo.) |
 | Feature extraction | `features/` | One row per `(source_version, mutant, test)` with `mutation_type`, `mutated_operator`, `replacement_operator`, AST depth, parent node type, per-test coverage, and baseline test result. |
 | Model & ranker | `ml_pmt/` | Gradient-boosted classifier (ordinal-encoded operator features) predicts per-test outcome-change probabilities, aggregated into an Ochiai/Metallaxis-style line score. |
@@ -98,7 +101,7 @@ Four stages, wired end to end:
 
 $$Suspiciousness(s) = \frac{f_{killed}(s)}{\sqrt{F \times (f_{killed}(s) + p_{killed}(s))}}$$
 
-where `F` is the number of failing tests, and `f_killed`/`p_killed` are the predicted failing- and passing-test counts whose outcomes change for at least one mutant on line `s` (multiple mutants per line collapse by maximum probability per test).
+where `F` is the number of failing tests, and `f_killed`/`p_killed` are the predicted failing- and passing-test counts whose outcomes change for at least one mutant on line `s` (multiple mutants per line collapse by **mean** probability per test).
 
 ---
 
@@ -118,8 +121,8 @@ INFERENCE (per new bug):
              → predict per-test outcome-change probabilities
              → rank lines
   MBFL-real: 1 baseline test run
-             → execute EVERY mutant against the tests (~54 test-suite runs/bug here)
-             → rank lines from real outcomes
+              → execute EVERY mutant against the tests (~280 test-suite runs/bug here)
+              → rank lines from real outcomes
   SBFL:      1 coverage run → rank by coverage overlap
 ```
 
@@ -129,43 +132,75 @@ INFERENCE (per new bug):
 |---|---|---|
 | SBFL | 1 coverage run | cheapest |
 | ML-PMT (inference) | 2 test runs (baseline + coverage) + ~70 ms model | same order as SBFL |
-| MBFL-real | ~54 mutant test-suite runs | paid every bug |
+| MBFL-real | ~280 mutant test-suite runs | paid every bug |
 
-The corpus build (~47 min parallel for 32 bugs) is the amortized MBFL-real pass: train once, then ~0 marginal execution per bug. The build runs mutants in disposable sandboxes with a fixed hash seed and a flaky-cell guard, so a killed run cannot corrupt the source checkouts.
+The corpus build (~7-8 h parallel for 38 bugs; scales ~linearly with worker count) is the amortized MBFL-real pass: train once, then ~0 marginal execution per bug. The build runs mutants in disposable sandboxes with a fixed hash seed and a flaky-cell guard, so a killed run cannot corrupt the source checkouts.
 
 ---
 
 ## Performance comparison
 
-Measured on the thirty-two-bug slice with leave-one-bug-out (the bug's own buggy and fixed versions are excluded from training). The **hybrid** fuses the predicted mutation signal onto SBFL's full line universe: each line scores `max(normalized Ochiai, normalized mutation score)`. The `time_s` column is a coarse per-bug model (`executions × measured per-run time`); the exact wall-clock is in the benchmark below.
+Measured on the thirty-eight-bug slice with leave-one-bug-out (a bug's own buggy
+and fixed versions are excluded from training). The **hybrid** fuses the
+predicted mutation signal onto SBFL's full line universe: each line scores
+`max(normalized Ochiai, normalized mutation score)`.
 
 ```
-                         top1  top5  top10    mrr   mean-rank  exam  exam@10%  exam@20%  executions  time_s
-SBFL-ochiai             0.750 0.906  0.938  0.834   4.281    0.579    0.125     0.312       1.0     1.73
-SBFL-tarantula          0.750 0.906  0.938  0.834   4.281    0.579    0.125     0.312       1.0     1.73
-Hybrid (SBFL+pred)      0.688 0.906  0.969  0.801   2.625    0.578    0.125     0.312       2.0     3.46
-ML-PMT (two-stage)      0.562 0.844  0.969  0.689   2.906    0.255    0.344     0.500       2.0     3.46
-ML-PMT (max formula)    0.344 0.781  0.844  0.536   4.406    0.340    0.219     0.438       2.0     3.46
-MBFL-real (Metallaxis)  0.281 0.500  0.625  0.405  10.125    0.632    0.156     0.219      54.2   110.05
+                       top1  top5  top10    mrr    exam
+Hybrid (SBFL+pred)     0.684 0.816 0.842  0.758  0.595
+SBFL (ochiai/tarantula) 0.447 0.579 0.711  0.507  1.074
+ML-PMT (predicted)     0.263 0.289 0.447  0.297  0.456
+ML-PMT (two-stage)     0.211 0.368 0.421  0.291  0.450
+ML-PMT full-univ (2stg) 0.184 0.421 0.474  0.295  0.444
+MBFL-real (Metallaxis) 0.184 0.395 0.421  0.264  0.482
 ```
 
-Pair-prediction model: ROC AUC ≈ 0.85, average precision ≈ 0.39.
+Pair-prediction model: ROC AUC 0.891, average precision 0.585.
 
-**Exact wall-clock per bug** (`scripts/benchmark_time.py`, `time.perf_counter` around real work; MBFL's number is the serial sum of actually running every mutant's test suite):
+**On expressible bugs** (8/38, faults with a flipping mutant) the mutation
+signal is the strongest:
 
 ```
-Mean per bug: MBFL-real 106 s | ML-PMT 70 s | Hybrid 70 s | SBFL 4.6 s
+                     top1    mrr
+MBFL-real            0.625  0.716
+Hybrid (SBFL+pred)   0.375  0.564
+ML-PMT (predicted)   0.500  0.538
+SBFL-ochiai          0.000  0.141
 ```
 
-Total wall-clock is only ~1.5× faster for ML-PMT because both methods pay the mutant **generation** cost (~12 s shared, and up to minutes on the largest `black` files) — a slow implementation, not a structural cost. The structural win is in **test execution**: MBFL runs the suite ~54×/bug, ML-PMT 2×. Excluding the shared generator, ML-PMT is ~2–10× faster on execution alone.
+**The complementarity finding** (the core result) — split by program size and,
+more precisely, by coverage diffusion:
 
-Inference cost: MBFL executes ~54 mutants/bug (each running the full suite); ML-PMT/Hybrid run the suite **2×** (baseline + coverage, no mutant execution); SBFL **1×** (coverage) — ML-PMT uses **~27× fewer test executions** than MBFL-real.
+```
+                        ML-PMT   MBFL    SBFL   Hybrid
+small   (<500 LOC)       0.669  0.531   0.203    0.789
+large   (>=500 LOC)      0.026  0.070   0.728    0.736
+
+discriminative coverage  0.081     —     0.901    0.952
+diffuse coverage         0.513     —     0.113    0.565
+```
+
+Mutation-based FL wins when failing-test coverage is *diffuse*; SBFL wins when
+it is *discriminative*; the hybrid dominates both. This is the same mechanism
+as the synthetic `diffuse/` benchmark below, now demonstrated on real BugsInPy
+bugs.
+
+**Exact wall-clock per bug** (`scripts/benchmark_time.py`): MBFL-real ~123 s |
+ML-PMT ~84 s | SBFL ~4 s. The structural win is in **test execution**: MBFL runs
+the suite ~280×/bug (one per mutant), ML-PMT 2× (baseline + coverage, no mutant
+execution) — roughly **~110× fewer test executions**.
 
 **Reading these honestly:**
-- **SBFL remains strongest on MRR/Top-1** (0.83/0.75) — the coverage-heavy corpus favors it; the mutation signal alone (real or predicted) does not beat it.
-- **The hybrid has the best mean-rank (2.63) and Top-10 (0.97)** at ML-PMT's cost; **ML-PMT two-stage has the best EXAM (0.26) and EXAM@20% (0.50)** — on the debugging-relevant metrics (positions inspected), the mutation-based methods are competitive or better than SBFL.
-- **ML-PMT beats real MBFL on every accuracy metric** (two-stage MRR 0.69 vs 0.41) while using ~27× fewer test executions — the cost-savings claim holds.
-- **Not a fair comparison to published BugsInPy numbers yet**: the slice is small (32 bugs), the engine still only expresses a subset of fault types, and EXAM/rank are comparable within the full-universe group (SBFL/Hybrid) and the mutant-universe group (ML-PMT/MBFL), not strictly across them.
+- **SBFL is strongest on the full slice** (0.507) because most faults live in
+  large files with *discriminative* coverage — the regime SBFL excels at.
+- **The hybrid is the best overall method** (0.758) because it captures both
+  regimes (SBFL's coverage + ML-PMT's mutation prediction).
+- **ML-PMT beats SBFL decisively on small/diffuse-coverage programs**
+  (0.669 vs 0.203), and on the expressible subset (0.538 vs 0.141).
+- **Expressibility is the binding constraint**: on the 8 expressible bugs,
+  MBFL-real reaches 0.716 and ML-PMT 0.538.
+- Still not comparable to published BugsInPy numbers: the slice is 38 bugs and
+  the engine expresses only a subset of fault types.
 
 ### Where SBFL is weak: the diffuse-coverage benchmark
 
@@ -181,7 +216,7 @@ ML-PMT (trained on BugsInPy)   0.0  0.112   9.2  0.923
 
 This demonstrates the complementarity: **SBFL wins when coverage is discriminative; the mutation signal (real, and predicted when trained on the same distribution) wins when coverage is diffuse.** It also shows the predicted model does not transfer across fault distributions without matching training data.
 
-Caveat on the diffuse numbers: the modules were engineered so that, in most cases, only the fault line has a mutant that flips a failing test — so a perfect score there is partly an artifact of the construction. This benchmark shows the *mechanism* (mutation finds faults coverage cannot), not that the predicted model generalizes to arbitrary diffuse code.
+Caveat on the diffuse numbers: the modules were engineered so that, in most cases, only the fault line has a mutant that flips a failing test — so a perfect score there is partly an artifact of the construction. This benchmark shows the *mechanism* (mutation finds faults coverage cannot), not that the predicted model generalizes to arbitrary diffuse code. The **real-BugsInPy size/diffusion split** above (ML-PMT 0.513 vs SBFL 0.113 on diffuse coverage) is the non-synthetic confirmation of this same mechanism.
 
 ---
 
@@ -190,7 +225,7 @@ Caveat on the diffuse numbers: the modules were engineered so that, in most case
 ```
 target_model/        # synthetic NumPy Markowitz subject + oracle (smoke demo)
 diffuse/             # diffuse-coverage benchmark modules (SBFL-weak setting)
-mutation_engine/     # LibCST mutators (MOR, ROOR, COR, ASR, LCR, NOTR, AAR, INX, TSM, FCS) + generator
+mutation_engine/     # LibCST mutators (18 operator families) + generator
 execution/           # subprocess pytest runner (+ coverage contexts); in-process runner
 features/            # AST depth + parent-node extraction
 ml_pmt/              # classifier, label derivation, grouped split, ranking, predict+rank
@@ -208,10 +243,11 @@ scripts/
 ├── evaluate_localization.py# leave-one-bug-out metrics
 ├── evaluate_model.py       # pair metrics
 ├── train_model.py / localize.py / demo.py / run_tests.py
-tests/               # test_model, test_scripts, test_upstream (19 tests)
+tests/               # test_model, test_scripts, test_upstream (24 tests)
 data/                # generated pairs.csv + fault_labels.csv
 benchmarks/          # BugsInPy framework + per-bug buggy/fixed checkouts + venvs
 docs/ML-PMT.md       # full project spec
+docs/RESULTS_HISTORY.md  # results history + changelog (past results preserved)
 pyproject.toml       # deps + pytest config
 requirements.txt
 ```
