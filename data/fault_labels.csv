@@ -305,3 +305,9 @@ black-23,black.py,254
 black-23,black.py,1541
 black-23,tests/function.py,18
 black-23,tests/function.py,99
+thefuck-13,thefuck/rules/git_branch_exists.py,9
+thefuck-13,thefuck/rules/git_branch_exists.py,10
+thefuck-15,thefuck/rules/git_add.py,8
+thefuck-15,thefuck/rules/git_add.py,9
+thefuck-15,thefuck/rules/git_add.py,15
+thefuck-15,thefuck/rules/git_add.py,16
