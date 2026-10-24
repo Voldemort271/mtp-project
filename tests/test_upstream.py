@@ -150,6 +150,30 @@ def test_extended_engine_finds_roor_and_cor_mutants():
         compile(mutant["source"], "<mutant>", "exec")
 
 
+def test_cbr_drops_each_boolean_operand_and_attributes_its_line():
+    source = (
+        "def match(command):\n"
+        "    return ('branch' in command.script\n"
+        "            and \"fatal\" in command.stderr)\n"
+    )
+    mutants = [m for m in generate_mutants(source) if m["mutation_type"] == "CBR"]
+
+    by_detail = {m["detail"] for m in mutants}
+    assert {"drop-left", "drop-right"} <= by_detail
+
+    left = next(m for m in mutants if m["detail"] == "drop-left")
+    right = next(m for m in mutants if m["detail"] == "drop-right")
+    # drop-left removes the 'branch' conjunct (line 2); drop-right removes the
+    # "fatal" conjunct (line 3).
+    assert left["line"] == 2
+    assert right["line"] == 3
+    assert "'branch' in command.script" not in left["source"]
+    assert '"fatal" in command.stderr' not in right["source"]
+
+    for mutant in mutants:
+        compile(mutant["source"], "<mutant>", "exec")
+
+
 def test_sampling_is_fault_agnostic_and_deterministic():
     """Limited mutant sampling must not starve any mutatable line.
 

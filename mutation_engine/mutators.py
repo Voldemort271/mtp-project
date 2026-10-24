@@ -158,6 +158,15 @@ class CandidateVisitor(cst.CSTVisitor):
         operator = self.module.code_for_node(node.operator).strip()
         if operator in COR_OPERATORS:
             self._record(node, "COR", operator)
+        # CBR: drop one operand of a boolean operation. The mutant is attributed
+        # to the removed operand's line, because "extra condition" faults live
+        # on the operand, not the ``and``/``or`` token.
+        self._record(
+            node, "CBR", "left", line=self._positions[node.left].start.line
+        )
+        self._record(
+            node, "CBR", "right", line=self._positions[node.right].start.line
+        )
         return True
 
     def visit_AugAssign(self, node: cst.AugAssign) -> bool:

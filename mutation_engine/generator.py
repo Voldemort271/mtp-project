@@ -204,6 +204,11 @@ def _replacements(module: cst.Module, candidate: Candidate):
                 operator=operator_class(),
                 right=node.right,
             )
+    elif candidate.mutation_type == "CBR":
+        if candidate.detail == "left":
+            yield "drop-left", node.right
+        else:
+            yield "drop-right", node.left
     elif candidate.mutation_type == "ASR":
         for name, operator_class in ASR_OPERATORS.items():
             yield name, cst.AugAssign(
