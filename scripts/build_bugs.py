@@ -39,6 +39,8 @@ BUGS = [
     {"project": "thefuck", "bug": 6, "venv": "thefuck_5", "packages": ["thefuck"]},
     {"project": "thefuck", "bug": 7, "venv": "thefuck_5", "packages": ["thefuck"]},
     {"project": "thefuck", "bug": 8, "venv": "thefuck_5", "packages": ["thefuck"]},
+    {"project": "thefuck", "bug": 13, "venv": "thefuck_5", "packages": ["thefuck"]},
+    {"project": "thefuck", "bug": 15, "venv": "thefuck_5", "packages": ["thefuck"]},
     {"project": "thefuck", "bug": 25, "venv": "thefuck_5", "packages": ["thefuck"]},
     {"project": "thefuck", "bug": 26, "venv": "thefuck_5", "packages": ["thefuck"]},
     {"project": "thefuck", "bug": 27, "venv": "thefuck_5", "packages": ["thefuck"]},
@@ -70,6 +72,11 @@ BUGS = [
 CONFTEST_PATCH = "request.node.get_marker('functional')"
 CONFTEST_REPLACEMENT = "request.node.get_closest_marker('functional')"
 
+# ``inspect.getargspec`` was removed in Python 3.11; some thefuck commits import
+# it at module scope. ``getfullargspec`` exposes the same ``.args`` attribute.
+GETARGSPEC_PATCH = "from inspect import getargspec"
+GETARGSPEC_REPLACEMENT = "from inspect import getfullargspec as getargspec"
+
 _STABLE_MAX_ATTEMPTS = 3
 
 HUNK_RE = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -96,6 +103,11 @@ def prepare_checkout(checkout: Path, project: str) -> None:
             text = conftest.read_text()
             if CONFTEST_PATCH in text:
                 conftest.write_text(text.replace(CONFTEST_PATCH, CONFTEST_REPLACEMENT))
+        utils = checkout / "thefuck" / "utils.py"
+        if utils.exists():
+            text = utils.read_text()
+            if GETARGSPEC_PATCH in text:
+                utils.write_text(text.replace(GETARGSPEC_PATCH, GETARGSPEC_REPLACEMENT))
 
 
 def make_sandbox(checkout: Path, name: str, project: str) -> Path:

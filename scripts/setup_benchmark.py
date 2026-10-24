@@ -48,6 +48,7 @@ PROJECTS = {
             "pyte==0.8.2",
             "six==1.17.0",
             "wcwidth==0.9.1",
+            "setuptools<81",
         ],
     },
     "black": {
