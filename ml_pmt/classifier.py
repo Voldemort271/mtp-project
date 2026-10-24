@@ -11,6 +11,9 @@ from sklearn.ensemble import (
     HistGradientBoostingClassifier,
     RandomForestClassifier,
 )
+from sklearn.isotonic import IsotonicRegression
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder
 
@@ -39,6 +42,12 @@ class OutcomeChangeModel:
     whereas ordinal lets the trees split on each operator independently.
     ``estimator`` is ``"rf"`` (RandomForest) or ``"gbt"`` (HistGradientBoosting
     with inverse-class-frequency sample weights).
+
+    ``calibration`` post-processes the predicted probabilities so they match
+    the empirical flip rate: ``"sigmoid"`` (Platt) or ``"isotonic"``. A
+    held-out 20% slice of the training data is reserved to fit the calibrator
+    (never used for the base estimator), so calibration cannot overfit.
+    ``None`` (default) returns raw probabilities.
     """
 
     def __init__(
@@ -49,6 +58,7 @@ class OutcomeChangeModel:
         max_depth: int | None = None,
         categorical_encoding: str = "ordinal",
         estimator: str = "gbt",
+        calibration: str | None = None,
     ) -> None:
         if categorical_encoding == "onehot":
             categorical = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
@@ -84,10 +94,15 @@ class OutcomeChangeModel:
             raise ValueError(f"Unknown estimator {estimator!r}")
         self._estimator = estimator
         self._categorical_encoding = categorical_encoding
+        self._random_state = random_state
         self._pipeline = Pipeline(
             [("features", features), ("classifier", classifier)]
         )
         self._is_fitted = False
+        if calibration is not None and calibration not in ("sigmoid", "isotonic"):
+            raise ValueError(f"Unknown calibration {calibration!r}")
+        self._calibration = calibration
+        self._calibrator = None
 
     def fit(self, pairs: pd.DataFrame) -> Self:
         """Fit from labeled test–mutant rows; requires both label classes."""
@@ -102,17 +117,49 @@ class OutcomeChangeModel:
             raise ValueError("Training requires both outcome_changed label classes")
         labels = labels.astype(int)
 
-        if self._estimator == "gbt":
-            weights = self._sample_weights(labels)
-            self._pipeline.fit(
-                self._prepare_features(pairs),
-                labels,
-                classifier__sample_weight=weights,
-            )
+        features = self._prepare_features(pairs)
+        if self._calibration is None:
+            self._fit_base(features, labels)
         else:
-            self._pipeline.fit(self._prepare_features(pairs), labels)
+            # Reserve a held-out slice to fit the calibrator, so calibration
+            # is measured on data the base estimator never saw.
+            feat_fit, feat_cal, lab_fit, lab_cal = train_test_split(
+                features,
+                labels,
+                test_size=0.2,
+                random_state=self._random_state,
+                stratify=labels,
+            )
+            self._fit_base(feat_fit, lab_fit)
+            raw = self._raw_probabilities(feat_cal)
+            self._calibrator = self._fit_calibrator(raw, lab_cal.to_numpy())
         self._is_fitted = True
         return self
+
+    def _fit_base(self, features: pd.DataFrame, labels: pd.Series) -> None:
+        if self._estimator == "gbt":
+            weights = self._sample_weights(labels.to_numpy())
+            self._pipeline.fit(
+                features, labels, classifier__sample_weight=weights
+            )
+        else:
+            self._pipeline.fit(features, labels)
+
+    def _raw_probabilities(self, features: pd.DataFrame) -> np.ndarray:
+        """Positive-class probability from the un-calibrated base model."""
+        probabilities = self._pipeline.predict_proba(features)
+        classes = self._pipeline.named_steps["classifier"].classes_
+        positive_class = np.flatnonzero(classes == 1)
+        if positive_class.size == 0:
+            return np.zeros(len(features), dtype=float)
+        return probabilities[:, positive_class[0]]
+
+    def _fit_calibrator(self, raw: np.ndarray, labels: np.ndarray):
+        if self._calibration == "sigmoid":
+            return LogisticRegression().fit(raw.reshape(-1, 1), labels)
+        if self._calibration == "isotonic":
+            return IsotonicRegression(out_of_bounds="clip").fit(raw, labels)
+        raise ValueError(f"Unknown calibration {self._calibration!r}")
 
     def predict_probabilities(self, pairs: pd.DataFrame) -> np.ndarray:
         """Return one outcome-change probability for each input pair row."""
@@ -122,12 +169,12 @@ class OutcomeChangeModel:
         if missing:
             raise ValueError(f"Missing prediction columns: {', '.join(sorted(missing))}")
 
-        probabilities = self._pipeline.predict_proba(self._prepare_features(pairs))
-        classes = self._pipeline.named_steps["classifier"].classes_
-        positive_class = np.flatnonzero(classes == 1)
-        if positive_class.size == 0:
-            return np.zeros(len(pairs), dtype=float)
-        return probabilities[:, positive_class[0]]
+        raw = self._raw_probabilities(self._prepare_features(pairs))
+        if self._calibrator is None:
+            return raw
+        if self._calibration == "sigmoid":
+            return self._calibrator.predict_proba(raw.reshape(-1, 1))[:, 1]
+        return self._calibrator.predict(raw)
 
     @staticmethod
     def _sample_weights(labels: np.ndarray) -> np.ndarray:
