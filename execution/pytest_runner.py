@@ -127,7 +127,9 @@ def coverage_by_test_file(
         "--tb=no",
         "-p",
         "no:cacheprovider",
-        "--cov=" + ",".join(source_packages),
+        # One --cov flag per package: ``--cov=a,b`` is parsed by coverage as a
+        # single module named "a,b" and silently collects nothing.
+        *[f"--cov={package}" for package in source_packages],
         "--cov-context=test",
     ]
     subprocess.run(
