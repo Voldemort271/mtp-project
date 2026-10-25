@@ -3,7 +3,7 @@
 This file records how ML-PMT's methodology, corpus, and results evolved, so
 older numbers are preserved in context rather than overwritten. Each section
 lists the corpus, the pipeline change, and the leave-one-bug-out results at
-that point. The README always reflects the **current** version (v4).
+that point. The README always reflects the **current** version (v5).
 
 Metrics: `top-1`, `top-5`, `top-10`, `MRR` (mean reciprocal rank), `EXAM`
 (fraction of candidate lines inspected). Expressible = faults with at least one
@@ -11,7 +11,85 @@ mutant that flips a *failing* test.
 
 ---
 
-## v4 — Mean aggregation (current)
+## v5 — Coverage-collection fix (current)
+
+**Commits:** `e0e1b05` (coverage fix + repaired corpus) · `2f372f4`
+(coverage-guided sampling option) · `1ab8646` (experiment scripts)
+
+### The bug (critical)
+
+`coverage_by_test_file` passed `--cov=black,blib2to3` as a single comma-joined
+argument. `coverage` parses that as **one module literally named
+`"black,blib2to3"`** and silently collects nothing. Black (17/40 bugs, ~40% of
+rows) therefore had `test_covers_mutation = 0` for **every** row and an **empty
+SBFL spectrum**.
+
+Two evaluation flaws compounded it:
+- An empty spectrum made `rank_metrics` return `rank = len+1 = 1` — a false
+  "found" — so black scored **perfect** for SBFL and hybrid.
+- SBFL rankings carried **absolute** file paths while fault labels use relative
+  paths, so non-black bugs never matched and scored "not found".
+
+**Fix:** one `--cov` flag per package (`--cov=black --cov=blib2to3`), plus
+line-only matching (drop the absolute `file` column, as the hybrid path already
+did). Black `test_covers_mutation` was repaired in place (0.000 → 0.117) with one
+coverage run per version — no mutant re-execution.
+
+### Corrected results (40 bugs, leave-one-bug-out)
+
+| Method | Top-1 | Top-5 | MRR |
+|---|---|---|---|
+| **Fusion: weighted mean, α=0.4 mutation** | **0.30** | **0.40** | **0.356** |
+| SBFL (ochiai) | 0.28 | 0.38 | 0.340 |
+| Hybrid (fixed `max` fusion, current) | 0.25 | 0.38 | 0.327 |
+| ML-PMT (mutation only) | 0.25 | 0.35 | 0.305 |
+
+The previously reported **hybrid 0.758 / SBFL 0.507 were artifacts** of the two
+bugs above. The real numbers are all ~0.30–0.36. The fixed `max()` hybrid
+(0.327) is actually *worse* than SBFL alone (0.340). A **weighted mean fusion**
+(mean mutant collapse, α≈0.3–0.4 on the normalized mutation score) reaches
+**0.356** — the best measured, a modest but real +0.029 over the current hybrid.
+
+### Expressible subset (10 bugs) — complementarity claim does not hold
+
+| Method | Top-1 | MRR |
+|---|---|---|
+| Fusion (weighted mean) | 0.50 | 0.615 |
+| SBFL (ochiai) | 0.50 | 0.613 |
+| Hybrid (`max`) | 0.40 | 0.563 |
+| ML-PMT (mutation only) | 0.40 | 0.473 |
+
+Contrary to the earlier (buggy) reading, **SBFL is competitive even on
+expressible bugs**. ML-PMT wins on the two tqdm bugs (ranks 72/139 vs SBFL's
+182/272) but loses on the thefuck bugs (SBFL ranks 1–2 vs ML-PMT 4–12). The v4
+size/coverage-diffusion split was computed with the buggy SBFL and is **not
+reproduced here** — treat the "diffuse → mutation, discriminative → SBFL"
+narrative as provisional until re-run against fixed coverage.
+
+### Explored and rejected (v5)
+
+| Change | Layer | Result |
+|---|---|---|
+| Repair-signal training (failing-only rows / drop the passing term) | pair model | MRR 0.306 → 0.232–0.276 (worse) |
+| Coverage-guided mutant sampling (`MLPMT_SAMPLE_MODE=coverage_floor`) | sampling | MRR 0.306 → 0.284 (worse); gained 2 fault lines, lost 6 |
+| Fixed `max()` SBFL+mutation fusion | fusion | 0.327 (worse than SBFL 0.340) |
+
+Consistent lesson: the mutation signal is **expressibility-bounded** (only
+~10/40 bugs have a flipping mutant), and most unreachable fault lines are not
+even covered by a failing test — so sampling or fusion cannot manufacture a
+signal the operators cannot express.
+
+### Engineering
+
+- `build_bugs.py` now **checkpoints each version task**
+  (`benchmarks/work/_checkpoints/<mode>/`); a crash or restart resumes instead
+  of losing hours, and `--fresh` forces a clean rebuild.
+- Baseline/coverage runs retry transient failures — a single 300 s timeout under
+  parallel load previously aborted an entire multi-hour build.
+
+---
+
+## v4 — Mean aggregation
 
 **Commits:** `fed475e` (sampling fix) · `6b7464d` (mean aggregation)
 
