@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import pickle
 import re
 import shutil
 import sys
@@ -18,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from execution.pytest_runner import coverage_by_test, run_pytest
+from execution.pytest_runner import coverage_by_test_file, run_pytest
 from features.extractor import node_metadata
 from mutation_engine.generator import generate_mutants
 
@@ -91,7 +92,9 @@ def _stable_seed(*parts: str) -> int:
 
 def _sample_mode() -> str:
     """Mutation-sampling mode. Stratified (one candidate per line) by default;
-    override with ``MLPMT_SAMPLE_MODE=uniform`` in the environment."""
+    override with ``MLPMT_SAMPLE_MODE=uniform`` (fault-agnostic shuffle) or
+    ``MLPMT_SAMPLE_MODE=coverage_floor`` (failing-test-covered lines first) in
+    the environment."""
     return os.environ.get("MLPMT_SAMPLE_MODE", "stratified_floor")
 
 
@@ -353,6 +356,57 @@ def version_pairs(
     """
     path = checkout / relative_file
     original = path.read_text()
+
+    # The baseline/coverage runs can transiently fail under heavy parallel load
+    # (a 300s subprocess timeout or memory spike from other workers). Retry a
+    # few times before aborting, so one load spike cannot kill a multi-hour
+    # corpus build. Mutant runs already retry via ``_stable_results``.
+    baseline_results = run_pytest(checkout, tests, python)
+    for _attempt in range(2):
+        if "_suite_error" not in baseline_results:
+            break
+        time.sleep(10)
+        baseline_results = run_pytest(checkout, tests, python)
+    if "_suite_error" in baseline_results:
+        raise RuntimeError(
+            f"[{version_name}::{relative_file}] baseline test collection failed; "
+            f"tests={len(tests)} — refusing to emit phantom zero-row variant"
+        )
+    per_file_coverage = coverage_by_test_file(
+        checkout,
+        tests,
+        python,
+        source_packages=source_packages,
+    )
+    for _attempt in range(2):
+        if per_file_coverage:
+            break
+        time.sleep(10)
+        per_file_coverage = coverage_by_test_file(
+            checkout,
+            tests,
+            python,
+            source_packages=source_packages,
+        )
+    coverage = {
+        test_id: set().union(*(lines.values() if lines else []))
+        for test_id, lines in per_file_coverage.items()
+    }
+
+    # Coverage-guided sampling: when enabled, spend the mutant budget on lines
+    # covered by at least one failing test first (where a fault can actually be
+    # localized), then the rest of the file. Uses the same failing-test coverage
+    # SBFL uses, so it leaks no fault-label information.
+    mode = _sample_mode()
+    priority_lines: set[int] | None = None
+    if mode == "coverage_floor":
+        failing_tests = [t for t in tests if baseline_results.get(t) == "fail"]
+        priority_lines = set()
+        for test_id in failing_tests:
+            for file_path, lines in per_file_coverage.get(test_id, {}).items():
+                if file_path.endswith(relative_file):
+                    priority_lines.update(lines)
+
     # Fault-agnostic sampling: a seed fixed per (version, file) keeps the
     # retained mutant set deterministic and independent of fault locations.
     # Stratified mode spreads the budget one-candidate-per-line, giving
@@ -361,25 +415,13 @@ def version_pairs(
         original,
         limit=max_mutants,
         seed=_stable_seed(version_name, relative_file),
-        mode=_sample_mode(),
+        mode=mode,
+        priority_lines=priority_lines,
     )
     print(
         f"  [{version_name}::{relative_file}] {len(mutants)} mutants | "
         f"{len(tests)} tests | cap {max_mutants}",
         flush=True,
-    )
-
-    baseline_results = run_pytest(checkout, tests, python)
-    if "_suite_error" in baseline_results:
-        raise RuntimeError(
-            f"[{version_name}::{relative_file}] baseline test collection failed; "
-            f"tests={len(tests)} — refusing to emit phantom zero-row variant"
-        )
-    coverage = coverage_by_test(
-        checkout,
-        tests,
-        python,
-        source_packages=source_packages,
     )
 
     rows: list[dict] = []
@@ -437,16 +479,25 @@ def version_pairs(
 
 
 def _version_task(spec: dict, tests: list[str], is_fixed: bool, task_index: int):
-    """Build one source version's rows in its own sandbox (a parallel unit)."""
+    """Build one source version's rows in its own sandbox (a parallel unit).
+
+    Results are checkpointed per task (keyed by sampling mode) so a crash or
+    restart resumes completed versions instead of redoing a multi-hour build.
+    """
     project = spec["project"]
     bug = spec["bug"]
+    name = f"{project}_{bug}_{'f' if is_fixed else 'b'}_{task_index}"
+    checkpoint = WORK / "_checkpoints" / _sample_mode() / f"{name}.pkl"
+    if checkpoint.exists():
+        with checkpoint.open("rb") as handle:
+            return pickle.load(handle)
+
     max_mutants = spec.get("max_mutants", 300)
     python = WORK / spec["venv"] / "venv" / "bin" / "python"
     source_packages = spec["packages"]
     bug_dir = BUGS_ROOT / project / "bugs" / str(bug)
     checkout = WORK / f"{project}_{bug}" / project
     fixed_checkout = WORK / f"{project}_{bug}_fixed" / project
-    name = f"{project}_{bug}_{'f' if is_fixed else 'b'}_{task_index}"
     sandbox = make_sandbox(
         fixed_checkout if is_fixed else checkout, name, project
     )
@@ -476,7 +527,13 @@ def _version_task(spec: dict, tests: list[str], is_fixed: bool, task_index: int)
                  "file": relative_file, "fault_line": line}
                 for line in lines
             )
-    return rows, fault_rows, flaky, ceiling_hits
+    result = (rows, fault_rows, flaky, ceiling_hits)
+    checkpoint.parent.mkdir(parents=True, exist_ok=True)
+    tmp = checkpoint.with_suffix(".pkl.tmp")
+    with tmp.open("wb") as handle:
+        pickle.dump(result, handle)
+    tmp.replace(checkpoint)
+    return result
 
 
 def build_corpus(
@@ -577,7 +634,21 @@ def main() -> int:
         default=1,
         help="parallel workers for the mutant executions (0 = auto)",
     )
+    parser.add_argument(
+        "--fresh",
+        action="store_true",
+        help="discard cached per-version checkpoints for the current sampling "
+        "mode before building",
+    )
     args = parser.parse_args()
+
+    if args.fresh:
+        import shutil
+
+        cache = WORK / "_checkpoints" / _sample_mode()
+        if cache.exists():
+            shutil.rmtree(cache)
+            print(f"Cleared checkpoints: {cache}")
 
     workers = args.workers or min(os.cpu_count() or 4, 8)
     summary = build_corpus(out_dir=args.out, workers=workers)

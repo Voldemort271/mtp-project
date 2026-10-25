@@ -208,6 +208,26 @@ def test_sampling_is_fault_agnostic_and_deterministic():
     assert a != c
 
 
+def test_coverage_floor_prioritizes_priority_lines():
+    source = (
+        "def f(x, y):\n"
+        "    a = x + y\n"
+        "    b = x - y\n"
+        "    return a or b\n"
+    )
+    mutants = generate_mutants(
+        source, limit=6, seed=0, mode="coverage_floor", priority_lines={3}
+    )
+    lines = [m["line"] for m in mutants]
+    assert lines[0] == 3  # priority line is mutated first
+    assert 3 in lines
+    # once a non-priority line appears, no priority-line mutant follows
+    first_other = next((i for i, l in enumerate(lines) if l != 3), len(lines))
+    assert all(l != 3 for l in lines[first_other:])
+    for mutant in mutants:
+        compile(mutant["source"], "<mutant>", "exec")
+
+
 def test_new_operators_scp_cdr_arc_and_float_lcr():
     source = (
         "def f(s, n, x, a, b):\n"

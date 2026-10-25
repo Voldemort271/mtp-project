@@ -45,6 +45,7 @@ def generate_mutants(
     seed: int = 0,
     mode: str = "uniform",
     only_lines: set[int] | None = None,
+    priority_lines: set[int] | None = None,
 ) -> list[dict]:
     """Return one entry per distinct mutant.
 
@@ -67,6 +68,11 @@ def generate_mutants(
       distinct lines as possible first, then adds per-line density. This
       maximizes fault-line coverage while still emitting multiple variants per
       covered line.
+    - ``"coverage_floor"``: like ``stratified_floor``, but lines in
+      ``priority_lines`` (e.g. covered by a failing test) are mutated first,
+      then the remaining lines. This spends the budget where a fault can
+      actually be localized, instead of uniformly across the file. Requires
+      ``priority_lines``.
 
     ``only_lines`` restricts mutation to the given source lines (mutants on any
     other line are never generated). Used by diagnostics to mutate just the
@@ -88,6 +94,13 @@ def generate_mutants(
         random.Random(seed).shuffle(candidates)
     elif mode == "stratified_floor":
         candidates = _round_robin_candidates(candidates, seed)
+    elif mode == "coverage_floor":
+        priorities = priority_lines or set()
+        priority = [c for c in candidates if c.line in priorities]
+        rest = [c for c in candidates if c.line not in priorities]
+        candidates = _round_robin_candidates(priority, seed) + _round_robin_candidates(
+            rest, seed + 1
+        )
     else:
         raise ValueError(f"Unknown mode {mode!r}")
 
@@ -117,7 +130,7 @@ def generate_mutants(
         )
         return True
 
-    if mode == "stratified_floor":
+    if mode in ("stratified_floor", "coverage_floor"):
         # Emit one mutant per mutatable line first (full line coverage), then
         # deepen: interleave the next replacement of every candidate across the
         # remaining budget. Previously each candidate kept only its *first*
