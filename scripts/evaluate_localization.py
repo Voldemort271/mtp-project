@@ -76,6 +76,17 @@ def apply_full_universe_floor(
     )
 
 
+def _file_matches(rank_file: str, fault_file: str) -> bool:
+    """True when a ranking's file path corresponds to a fault-label file path.
+
+    Rankings may carry absolute coverage paths while fault labels are relative
+    (or vice versa), so compare on path components rather than raw equality.
+    """
+    if rank_file == fault_file:
+        return True
+    return rank_file.endswith("/" + fault_file) or fault_file.endswith("/" + rank_file)
+
+
 def rank_metrics(
     ranking: pd.DataFrame,
     faults: list[tuple],
@@ -84,29 +95,38 @@ def rank_metrics(
 
     ``faults`` is a list of ``(file, line)`` (or ``(line,)`` for legacy
     line-only callers). If the ranking carries a ``file`` column, faults are
-    matched by ``(file, line)``; otherwise by line number only. Best rank wins.
+    matched by ``(file, line)`` (absolute/relative paths compared by suffix);
+    otherwise by line number only. Best rank wins.
     """
     if "file" in ranking.columns:
         entries = list(
             zip(ranking["file"].astype(str),
                 ranking["line_number"].astype(int))
         )
-        fault_pairs = []
         if all(isinstance(f, (tuple, list)) and len(f) == 2 for f in faults):
             fault_pairs = [(str(f[0]), int(f[1])) for f in faults]
         else:
             # legacy line-only faults -> match against the first file
             first_file = str(ranking["file"].iloc[0])
             fault_pairs = [(first_file, int(f)) for f in faults]
-        ranks = [entries.index(fp) + 1 for fp in fault_pairs if fp in entries]
+        ranks = []
+        for fault_file, fault_line in fault_pairs:
+            for position, (rank_file, rank_line) in enumerate(entries, 1):
+                if rank_line == fault_line and _file_matches(rank_file, fault_file):
+                    ranks.append(position)
+                    break
     else:
         lines = ranking["line_number"].tolist()
         fault_lines = [f[1] if isinstance(f, (tuple, list)) else f for f in faults]
         ranks = [lines.index(line) + 1 for line in fault_lines if line in lines]
     if ranks:
         rank = min(ranks)
-    else:
+    elif len(ranking) > 0:
         rank = len(ranking) + 1
+    else:
+        # Empty ranking: the fault was never ranked. Treat as "not found"
+        # (a large sentinel), never as rank 1.
+        rank = 10**9
     exam = rank / max(len(ranking), 1)
     return {
         "fault_lines": [list(f) if not isinstance(f, int) else f for f in faults],
@@ -250,7 +270,10 @@ def evaluate_corpus(
                 pairs,
                 faults,
                 str(variant_id),
-                sorted(int(line) for line in group["fault_line"]),
+                sorted(
+                    (str(f), int(line))
+                    for f, line in zip(group["file"], group["fault_line"])
+                ),
                 random_state=random_state,
                 scoring=scoring,
             )

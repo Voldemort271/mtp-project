@@ -34,7 +34,7 @@ def evaluate_config(
     records = []
     for variant_id, group in faults.groupby("source_version"):
         variant_id = str(variant_id)
-        fault_lines = sorted(int(line) for line in group["fault_line"])
+        fault_lines = sorted((str(f), int(line)) for f, line in zip(group["file"], group["fault_line"]))
         bug_key = variant_id.removesuffix("-fixed")
         train = pairs[~pairs["source_version"].str.removesuffix("-fixed").eq(bug_key)]
         candidates = pairs[pairs["source_version"] == variant_id]

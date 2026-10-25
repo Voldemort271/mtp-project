@@ -204,9 +204,30 @@ def hybrid_ranking(
         np.maximum(failing_count, 1)
         * (aggregates["f_killed"] + aggregates["p_killed"])
     )
-    mutation_by_line = dict(zip(aggregates["line_number"], mutation))
+    # Key by (file, line) so line numbers cannot collide across the multiple
+    # files a bug can span; the spectrum carries absolute coverage paths.
+    mutation_by_key = {
+        (str(f), int(line)): float(value)
+        for f, line, value in zip(
+            aggregates["file"], aggregates["line_number"], mutation
+        )
+    }
 
-    spectrum["mut_score"] = spectrum["line_number"].map(mutation_by_line).fillna(0.0)
+    def _mut_for(rank_file: str, line: int) -> float:
+        rank_file = str(rank_file)
+        for (agg_file, agg_line), value in mutation_by_key.items():
+            if agg_line == line and (
+                agg_file == rank_file
+                or rank_file.endswith("/" + agg_file)
+                or agg_file.endswith("/" + rank_file)
+            ):
+                return value
+        return 0.0
+
+    spectrum["mut_score"] = [
+        _mut_for(f, line)
+        for f, line in zip(spectrum["file"], spectrum["line_number"])
+    ]
 
     def _normalize(series: pd.Series) -> pd.Series:
         spread = series.max() - series.min()

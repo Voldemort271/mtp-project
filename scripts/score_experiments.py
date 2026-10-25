@@ -63,8 +63,9 @@ def evaluate_aggregation_variants(
 ) -> pd.DataFrame:
     records = []
     for variant_id in map(str, faults["source_version"].unique()):
+        grp = faults[faults["source_version"] == variant_id]
         fault_lines = sorted(
-            int(x) for x in faults[faults["source_version"] == variant_id]["fault_line"]
+            (str(f), int(x)) for f, x in zip(grp["file"], grp["fault_line"])
         )
         candidates = pairs[pairs["source_version"] == variant_id]
         model = fold_pair_model(pairs, variant_id, random_state)
@@ -123,8 +124,9 @@ def evaluate_two_stage(
     records = []
     variants = [v for v in faults["source_version"].unique()]
     for variant_id in map(str, variants):
+        grp = faults[faults["source_version"] == variant_id]
         fault_lines = sorted(
-            int(x) for x in faults[faults["source_version"] == variant_id]["fault_line"]
+            (str(f), int(x)) for f, x in zip(grp["file"], grp["fault_line"])
         )
         bug_key = variant_id.removesuffix("-fixed")
 
