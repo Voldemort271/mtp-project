@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import os
 import pickle
+import random
 import re
 import shutil
 import sys
@@ -79,6 +80,11 @@ GETARGSPEC_PATCH = "from inspect import getargspec"
 GETARGSPEC_REPLACEMENT = "from inspect import getfullargspec as getargspec"
 
 _STABLE_MAX_ATTEMPTS = 3
+
+# Passing tests kept per bug (failing tests are all kept). A deterministic
+# random sample is drawn from the passing pool rather than the first N in
+# junitxml order, so the selection is not biased toward early test files.
+_PASSING_CAP = 6
 
 HUNK_RE = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 TARGET_RE = re.compile(r"::([\w]+)")
@@ -179,39 +185,58 @@ def select_tests(
     checkout: Path,
     bug_dir: Path,
     python: Path,
+    *,
+    fixed_checkout: Path | None = None,
 ) -> tuple[list[str], list[str]]:
-    """Return concrete test nodeids and which of them fail on the buggy version.
+    """Return concrete test nodeids and the bug-related failing subset.
+
+    When ``fixed_checkout`` is given, a test counts as *bug-related failing*
+    only if it fails on the buggy version and passes on the fixed version;
+    tests that fail on both are environment/version noise and are excluded.
+    Without it (diagnostic callers), every failing test is kept.
+
+    The passing set is a deterministic random sample (not the first N in
+    junitxml order), so it is not biased toward early test files.
 
     ``test_file`` may be semicolon-separated (a test module plus data files);
-    only non-``/data/`` ``.py`` modules are run. Targets from ``run_test.sh``
-    may name a parametrized test (``foo[case]``) or a dotted unittest test
-    (``module.Class.test_name``); both are matched by the test method name.
+    only non-``/data/`` ``.py`` modules are run.
     """
     info = read_info(bug_dir)
     test_modules = _test_modules(info["test_file"])
     if not test_modules:
         raise RuntimeError(f"No test module in test_file for {bug_dir}")
-    results: dict[str, str] = {}
-    for module in test_modules:
-        results.update(run_pytest(checkout, [module], python))
-    if "_suite_error" in results:
-        raise RuntimeError(f"Test collection failed for {checkout}")
-    targets = target_tests((bug_dir / "run_test.sh").read_text(), test_modules[0])
 
-    # Keep the FULL set of actually-failing tests, not just the run_test.sh
-    # targets. select_tests previously discarded most real failures, forcing
-    # F=1 for many bugs, which collapses the Metallaxis f_killed to {0,1} and
-    # made fault lines look mutation-inexpressible. Allowing F to reflect the
-    # bug's true failing suite gives mutation-based FL a real kill signal.
+    buggy: dict[str, str] = {}
+    for module in test_modules:
+        buggy.update(run_pytest(checkout, [module], python))
+    if "_suite_error" in buggy:
+        raise RuntimeError(f"Test collection failed for {checkout}")
+
+    fixed: dict[str, str] = {}
+    if fixed_checkout is not None:
+        for module in test_modules:
+            fixed.update(run_pytest(fixed_checkout, [module], python))
+
+    def _passes_on_fixed(test_id: str) -> bool:
+        return fixed_checkout is None or fixed.get(test_id) == "pass"
+
     failing = [
         test_id
-        for test_id, result in results.items()
-        if result == "fail"
+        for test_id, result in buggy.items()
+        if result == "fail" and _passes_on_fixed(test_id)
     ]
     if not failing:
-        raise RuntimeError(f"No failing test on {checkout}")
-    passing = [tid for tid, result in results.items() if result == "pass"][:6]
-    selected = failing + passing
+        raise RuntimeError(f"No bug-related failing test on {checkout}")
+
+    passing = [
+        test_id
+        for test_id, result in buggy.items()
+        if result == "pass" and _passes_on_fixed(test_id)
+    ]
+    rng = random.Random(_stable_seed("passing", str(bug_dir)))
+    chosen = rng.sample(sorted(passing), min(_PASSING_CAP, len(passing)))
+    selected = failing + chosen
+
     # Validate the combined nodeid list actually collects. A bug's module can
     # collect as a whole while *some individual nodeids* (often module-level
     # targets like ``tests.python2``) error when run in a selected list,
@@ -347,8 +372,13 @@ def version_pairs(
     source_packages: list[str],
     max_mutants: int,
     version_name: str,
+    baseline_results: dict[str, str],
 ) -> tuple[list[dict], int, int]:
     """Run all selected mutants of one file and label every test–mutant pair.
+
+    ``baseline_results`` is computed once per source version by the caller and
+    reused for every fault file, so a flaky baseline cannot disagree across the
+    files a multi-file bug spans.
 
     Returns ``(rows, flaky_cells, ceiling_hits)`` where ``ceiling_hits`` counts
     mutants whose stability check ran the full ``max_attempts`` because two
@@ -357,21 +387,6 @@ def version_pairs(
     path = checkout / relative_file
     original = path.read_text()
 
-    # The baseline/coverage runs can transiently fail under heavy parallel load
-    # (a 300s subprocess timeout or memory spike from other workers). Retry a
-    # few times before aborting, so one load spike cannot kill a multi-hour
-    # corpus build. Mutant runs already retry via ``_stable_results``.
-    baseline_results = run_pytest(checkout, tests, python)
-    for _attempt in range(2):
-        if "_suite_error" not in baseline_results:
-            break
-        time.sleep(10)
-        baseline_results = run_pytest(checkout, tests, python)
-    if "_suite_error" in baseline_results:
-        raise RuntimeError(
-            f"[{version_name}::{relative_file}] baseline test collection failed; "
-            f"tests={len(tests)} — refusing to emit phantom zero-row variant"
-        )
     per_file_coverage = coverage_by_test_file(
         checkout,
         tests,
@@ -504,6 +519,19 @@ def _version_task(spec: dict, tests: list[str], is_fixed: bool, task_index: int)
     faults = fault_lines((bug_dir / "bug_patch.txt").read_text())
     version_name = f"{project}-{bug}" + ("-fixed" if is_fixed else "")
 
+    # Baseline once per version (not per fault file). A transient failure under
+    # heavy parallel load is retried so one load spike cannot kill the build.
+    baseline_results = run_pytest(sandbox, tests, python)
+    for _attempt in range(2):
+        if "_suite_error" not in baseline_results:
+            break
+        time.sleep(10)
+        baseline_results = run_pytest(sandbox, tests, python)
+    if "_suite_error" in baseline_results:
+        raise RuntimeError(
+            f"[{version_name}] baseline test collection failed; tests={len(tests)}"
+        )
+
     rows: list[dict] = []
     fault_rows: list[dict] = []
     flaky = 0
@@ -517,6 +545,7 @@ def _version_task(spec: dict, tests: list[str], is_fixed: bool, task_index: int)
             source_packages=source_packages,
             max_mutants=max_mutants,
             version_name=version_name,
+            baseline_results=baseline_results,
         )
         rows.extend(version_rows)
         flaky += version_flaky
@@ -555,7 +584,17 @@ def build_corpus(
         bug_dir = BUGS_ROOT / project / "bugs" / str(bug)
         checkout = WORK / f"{project}_{bug}" / project
         sandbox = make_sandbox(checkout, f"{project}_{bug}_select", project)
-        tests, failing = select_tests(sandbox, bug_dir, python)
+        fixed_checkout = WORK / f"{project}_{bug}_fixed" / project
+        fixed_sandbox = make_sandbox(
+            fixed_checkout, f"{project}_{bug}_select_fixed", project
+        )
+        try:
+            tests, failing = select_tests(
+                sandbox, bug_dir, python, fixed_checkout=fixed_sandbox
+            )
+        except RuntimeError as exc:
+            print(f"  SKIP {project}-{bug}: {exc}", flush=True)
+            continue
         faults = fault_lines((bug_dir / "bug_patch.txt").read_text())
         print(
             f"  {project} bug {bug}: {len(tests)} tests "

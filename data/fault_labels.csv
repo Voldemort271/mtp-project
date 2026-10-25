@@ -38,6 +38,12 @@ thefuck-8,thefuck/rules/dnf_no_such_command.py,19
 thefuck-8,thefuck/rules/dnf_no_such_command.py,20
 thefuck-8,thefuck/rules/dnf_no_such_command.py,21
 thefuck-8,thefuck/rules/dnf_no_such_command.py,29
+thefuck-13,thefuck/rules/git_branch_exists.py,9
+thefuck-13,thefuck/rules/git_branch_exists.py,10
+thefuck-15,thefuck/rules/git_add.py,8
+thefuck-15,thefuck/rules/git_add.py,9
+thefuck-15,thefuck/rules/git_add.py,15
+thefuck-15,thefuck/rules/git_add.py,16
 thefuck-25,thefuck/rules/mkdir_p.py,13
 thefuck-26,thefuck/rules/vagrant_up.py,10
 thefuck-26,thefuck/rules/vagrant_up.py,13
@@ -291,7 +297,6 @@ black-18,black.py,593
 black-18,black.py,594
 black-20,black.py,344
 black-20,black.py,345
-black-21,black.py,2328
 black-23,black.py,241
 black-23,black.py,245
 black-23,black.py,246
@@ -305,9 +310,3 @@ black-23,black.py,254
 black-23,black.py,1541
 black-23,tests/function.py,18
 black-23,tests/function.py,99
-thefuck-13,thefuck/rules/git_branch_exists.py,9
-thefuck-13,thefuck/rules/git_branch_exists.py,10
-thefuck-15,thefuck/rules/git_add.py,8
-thefuck-15,thefuck/rules/git_add.py,9
-thefuck-15,thefuck/rules/git_add.py,15
-thefuck-15,thefuck/rules/git_add.py,16
