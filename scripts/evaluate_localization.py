@@ -76,12 +76,17 @@ def apply_full_universe_floor(
     )
 
 
-def _file_matches(rank_file: str, fault_file: str) -> bool:
+def _file_matches(rank_file, fault_file) -> bool:
     """True when a ranking's file path corresponds to a fault-label file path.
 
     Rankings may carry absolute coverage paths while fault labels are relative
     (or vice versa), so compare on path components rather than raw equality.
+    Missing values (NaN for full-universe rows) never match.
     """
+    rank_file = str(rank_file)
+    fault_file = str(fault_file)
+    if rank_file in ("nan", "<NA>", "None") or fault_file in ("nan", "<NA>", "None"):
+        return False
     if rank_file == fault_file:
         return True
     return rank_file.endswith("/" + fault_file) or fault_file.endswith("/" + rank_file)

@@ -101,8 +101,16 @@ def _time_bug(spec: dict) -> dict:
 def main() -> int:
     from concurrent.futures import ProcessPoolExecutor
 
+    # Only time bugs present in the corpus: a bug dropped during the corpus
+    # build (no bug-related failing test) has no rows and cannot be predicted.
+    pairs = pd.read_csv(ROOT / "data" / "pairs.csv")
+    corpus_bugs = set(pairs["source_version"].str.removesuffix("-fixed"))
+    bugs = [
+        spec for spec in BUGS
+        if f"{spec['project']}-{spec['bug']}" in corpus_bugs
+    ]
     with ProcessPoolExecutor(max_workers=8) as executor:
-        results = list(executor.map(_time_bug, BUGS))
+        results = list(executor.map(_time_bug, bugs))
 
     print("=== Exact per-bug wall-clock (serial-equivalent for MBFL) ===")
     for r in results:
