@@ -3,7 +3,7 @@
 This file records how ML-PMT's methodology, corpus, and results evolved, so
 older numbers are preserved in context rather than overwritten. Each section
 lists the corpus, the pipeline change, and the leave-one-bug-out results at
-that point. The README always reflects the **current** version (v5).
+that point. The README always reflects the **current** version (v6).
 
 Metrics: `top-1`, `top-5`, `top-10`, `MRR` (mean reciprocal rank), `EXAM`
 (fraction of candidate lines inspected). Expressible = faults with at least one
@@ -11,7 +11,71 @@ mutant that flips a *failing* test.
 
 ---
 
-## v5 — Coverage-collection fix (current)
+## v6 — Clean corpus build (current)
+
+**Commits:** `6c72677` (clean corpus) · `000fcc2` (evaluation NaN/benchmark
+fixes)
+
+**Changes:**
+- **Bug-related tests only:** a test is kept only if it fails on the buggy
+  version *and passes on the fixed version*. Environment/version-dependent
+  failures (e.g. `test_python37` on 3.11) are excluded. `black-21` was dropped
+  entirely (no bug-related failing test).
+- **Clean fixed groups:** the fixed versions now have **0% failing** baseline
+  tests (was 15.9%; black was 38.9%), so they are genuine clean training groups.
+- **Baseline once per version** (not per fault file): removes flaky-baseline
+  inconsistencies across multi-file bugs (was 2 cases).
+- **Randomized passing sample** instead of the first 6 in junitxml order.
+
+**Corpus:** 39 bugs (7 tqdm · 16 thefuck · 16 black) · 236,013 pairs · 78 source
+versions · 311 fault lines · **10/39 expressible**.
+
+**Aggregate (39 bugs, leave-one-bug-out):**
+
+| Method | Top-1 | Top-5 | MRR |
+|---|---|---|---|
+| SBFL-tarantula | 0.333 | 0.564 | **0.454** |
+| SBFL-ochiai | 0.359 | 0.513 | **0.452** |
+| Hybrid (SBFL+pred) | 0.282 | 0.513 | 0.407 |
+| ML-PMT (two-stage) | 0.256 | 0.385 | 0.339 |
+| MBFL-real (Metallaxis) | 0.256 | 0.359 | 0.314 |
+| ML-PMT (predicted) | 0.231 | 0.333 | 0.306 |
+| ML-PMT full-univ (2stg) | 0.231 | 0.359 | 0.303 |
+
+**Expressible subset (10/39):**
+
+| Method | Top-1 | MRR |
+|---|---|---|
+| MBFL-real | 0.70 | **0.785** |
+| ML-PMT (two-stage) | 0.50 | 0.654 |
+| SBFL-ochiai | 0.50 | 0.617 |
+| SBFL-tarantula | 0.40 | 0.600 |
+| Hybrid (SBFL+pred) | 0.40 | 0.569 |
+| ML-PMT (predicted) | 0.40 | 0.535 |
+
+**Pair model:** ROC AUC 0.828 · average precision 0.474 · Brier 0.123.
+
+### Findings (now that all measurement bugs are fixed)
+
+- **SBFL is the best method overall** (0.452–0.454). The **hybrid is worse than
+  SBFL** (0.407): fusing a weak mutation signal by `max` displaces
+  coverage-ranked lines.
+- **On expressible bugs, real MBFL wins** (0.785), and ML-PMT two-stage (0.654)
+  beats SBFL (0.617) — the mutation signal only helps where a fault is
+  expressible.
+- **ML-PMT is a fast approximation**, not a standalone winner. The original
+  "hybrid 0.758 / SBFL 0.507 / ML-PMT 0.297" ordering was an artifact of the
+  coverage-collection and file-path bugs (v5).
+- The "complementarity / diffuse-coverage" narrative is **not supported** by
+  the clean results.
+
+**Benchmark caveat:** `benchmark_time.py` executes only 60 mutants per bug, so
+it reports MBFL ≈ ML-PMT (60.6 s vs 68.9 s); the full-corpus cost (≈275 mutant
+runs/bug) is where ML-PMT's ~2-test-run inference is far cheaper.
+
+---
+
+## v5 — Coverage-collection fix
 
 **Commits:** `e0e1b05` (coverage fix + repaired corpus) · `2f372f4`
 (coverage-guided sampling option) · `1ab8646` (experiment scripts)
