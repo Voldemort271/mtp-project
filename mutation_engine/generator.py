@@ -24,7 +24,18 @@ from .mutators import (
 
 def _parse(source_text: str) -> tuple[cst.Module, MetadataWrapper, CandidateVisitor]:
     wrapper = MetadataWrapper(cst.parse_module(source_text))
-    visitor = CandidateVisitor(wrapper.module, wrapper)
+
+    class _AttrCollector(cst.CSTVisitor):
+        def __init__(self) -> None:
+            self.names: set[str] = set()
+
+        def visit_Attribute(self, node: cst.Attribute) -> bool:
+            self.names.add(node.attr.value)
+            return True
+
+    collector = _AttrCollector()
+    wrapper.module.visit(collector)
+    visitor = CandidateVisitor(wrapper.module, wrapper, attr_names=collector.names)
     wrapper.module.visit(visitor)
     return wrapper.module, wrapper, visitor
 
@@ -253,6 +264,33 @@ def _replacements(module: cst.Module, candidate: Candidate):
             yield "drop-left", node.right
         else:
             yield "drop-right", node.left
+    elif candidate.mutation_type == "OSW":
+        if isinstance(node, cst.BinaryOperation):
+            yield "swap", cst.BinaryOperation(
+                left=node.right, operator=node.operator, right=node.left
+            )
+        elif isinstance(node, cst.Comparison) and len(node.comparisons) == 1:
+            target = node.comparisons[0]
+            yield "swap", cst.Comparison(
+                left=target.comparator,
+                comparisons=[
+                    cst.ComparisonTarget(
+                        operator=target.operator, comparator=node.left
+                    )
+                ],
+            )
+    elif candidate.mutation_type == "VPM":
+        yield f"{node.value}+1", cst.BinaryOperation(
+            left=cst.Name(node.value), operator=cst.Add(), right=cst.Integer("1")
+        )
+        yield f"{node.value}-1", cst.BinaryOperation(
+            left=cst.Name(node.value), operator=cst.Subtract(), right=cst.Integer("1")
+        )
+    elif candidate.mutation_type == "ASW":
+        for sibling in (candidate.context or {}).get("siblings", []):
+            yield f"attr-{sibling}", cst.Attribute(
+                value=node.value, attr=cst.Name(sibling)
+            )
     elif candidate.mutation_type == "ASR":
         for name, operator_class in ASR_OPERATORS.items():
             yield name, cst.AugAssign(

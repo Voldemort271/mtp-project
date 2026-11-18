@@ -249,6 +249,34 @@ def test_operator_weights_drop_zero_and_prioritize_high_weight():
         compile(mutant["source"], "<mutant>", "exec")
 
 
+def test_gap_operators_osw_vpm_asw_bitwise_anyall():
+    source = (
+        "def f(arr, r, node):\n"
+        "    n = 0\n"
+        "    n ^= 1\n"
+        "    for i in range(0, r):\n"
+        "        n = n + arr[i]\n"
+        "    if any(arr):\n"
+        "        return node.outgoing_nodes\n"
+        "    return node.incoming_nodes + r\n"
+    )
+    mutants = generate_mutants(source)
+    types = {m["mutation_type"] for m in mutants}
+    for op in ("OSW", "VPM", "ASW", "ASR", "FCS"):
+        assert op in types, f"missing {op}"
+    # bitwise augmented assignment
+    assert any(m["mutation_type"] == "ASR" and m["operator"] == "^=" for m in mutants)
+    # any -> all
+    assert any(m["mutation_type"] == "FCS" and m["operator"] == "any" for m in mutants)
+    # attribute-name swap outgoing_nodes <-> incoming_nodes
+    assert any(
+        m["mutation_type"] == "ASW" and "incoming_nodes" in (m["detail"] or "")
+        for m in mutants
+    )
+    for mutant in mutants:
+        compile(mutant["source"], "<mutant>", "exec")
+
+
 def test_new_operators_scp_cdr_arc_and_float_lcr():
     source = (
         "def f(s, n, x, a, b):\n"

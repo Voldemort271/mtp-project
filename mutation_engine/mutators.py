@@ -44,6 +44,11 @@ ASR_OPERATORS = {
     "//=": cst.FloorDivideAssign,
     "**=": cst.PowerAssign,
     "@=": cst.MatrixMultiplyAssign,
+    "&=": cst.BitAndAssign,
+    "|=": cst.BitOrAssign,
+    "^=": cst.BitXorAssign,
+    "<<=": cst.LeftShiftAssign,
+    ">>=": cst.RightShiftAssign,
 }
 
 BOR_OPERATORS = {
@@ -61,6 +66,10 @@ CALL_SWAPS = (
     ("np.prod", "np.sum"),
     ("np.linalg.inv", "np.linalg.pinv"),
     ("np.linalg.pinv", "np.linalg.inv"),
+    ("any", "all"),
+    ("all", "any"),
+    ("min", "max"),
+    ("max", "min"),
 )
 
 UNARY_MUTATABLE = (cst.Minus, cst.Plus, cst.BitInvert)
@@ -89,7 +98,12 @@ class Candidate:
 class CandidateVisitor(cst.CSTVisitor):
     """Collect every applicable mutation candidate with its location context."""
 
-    def __init__(self, module: cst.Module, wrapper: MetadataWrapper) -> None:
+    def __init__(
+        self,
+        module: cst.Module,
+        wrapper: MetadataWrapper,
+        attr_names: set[str] | None = None,
+    ) -> None:
         self.module = module
         self.wrapper = wrapper
         self._positions = wrapper.resolve(PositionProvider)
@@ -97,6 +111,7 @@ class CandidateVisitor(cst.CSTVisitor):
         self._function_stack: list[str] = []
         self._scope_stack: list[list[str]] = []  # names per function
         self._unary_depth: int = 0
+        self._attr_names = attr_names or set()
         self.candidates: list[Candidate] = []
 
     def visit_FunctionDef(self, node: cst.FunctionDef) -> bool:
@@ -114,6 +129,8 @@ class CandidateVisitor(cst.CSTVisitor):
             self._record(node, "MOR", operator, line=self._positions[node.operator].start.line)
         if operator in BOR_OPERATORS:
             self._record(node, "BOR", operator, line=self._positions[node.operator].start.line)
+        # OSW: swap the two operands (``a op b`` -> ``b op a``).
+        self._record(node, "OSW", operator, line=self._positions[node.operator].start.line)
         return True
 
     def visit_UnaryOperation(self, node: cst.UnaryOperation) -> bool:
@@ -152,6 +169,9 @@ class CandidateVisitor(cst.CSTVisitor):
                     index=index,
                     line=self._positions[target.operator].start.line,
                 )
+        # OSW: swap the operands of a single comparison (``a < b`` -> ``b < a``).
+        if len(node.comparisons) == 1:
+            self._record(node, "OSW", "cmp", line=self._positions[node].start.line)
         return True
 
     def visit_BooleanOperation(self, node: cst.BooleanOperation) -> bool:
@@ -225,6 +245,17 @@ class CandidateVisitor(cst.CSTVisitor):
                     node, "LVR", node.value, line=self._positions[node].start.line,
                     context={"siblings": siblings},
                 )
+        # VPM: variable +/- 1 in a numeric context (call argument, subscript
+        # index, slice bound), e.g. ``range(0, r)`` -> ``range(0, r + 1)``.
+        if self._function_stack and node.value not in ("True", "False", "None"):
+            parent = self._parents.get(node)
+            if (
+                (isinstance(parent, cst.Arg) and node is not parent.keyword)
+                or isinstance(parent, (cst.Index, cst.Slice))
+            ):
+                self._record(
+                    node, "VPM", node.value, line=self._positions[node].start.line
+                )
         if self._scope_stack:
             self._scope_stack[-1].append(node.value)
         return True
@@ -239,6 +270,20 @@ class CandidateVisitor(cst.CSTVisitor):
                 self._record(
                     node, "LVR", None, line=self._positions[node].start.line,
                     context={"siblings": siblings},
+                )
+        # ASW: swap the attribute name with a sibling sharing a suffix, e.g.
+        # ``x.outgoing_nodes`` -> ``x.incoming_nodes``.
+        if self._attr_names:
+            attr = node.attr.value
+            suffix = attr.rsplit("_", 1)[-1]
+            siblings = [
+                n for n in self._attr_names
+                if n != attr and n.rsplit("_", 1)[-1] == suffix
+            ]
+            if siblings:
+                self._record(
+                    node, "ASW", attr, line=self._positions[node].start.line,
+                    context={"siblings": sorted(siblings)},
                 )
         # ATTR: collapse ``x.foo`` to bare ``x`` (attribute removal). Only safe
         # for value-position attributes (not ``.foo`` in an assignment target).
