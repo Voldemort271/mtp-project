@@ -228,6 +228,27 @@ def test_coverage_floor_prioritizes_priority_lines():
         compile(mutant["source"], "<mutant>", "exec")
 
 
+def test_operator_weights_drop_zero_and_prioritize_high_weight():
+    source = "def f(x, y, a, b):\n    return (x + y) and (a - b)\n"
+
+    # Weight 0 excludes the operator class entirely.
+    dropped = generate_mutants(
+        source, mode="stratified_floor", operator_weights={"MOR": 0.0}
+    )
+    assert dropped
+    assert all(m["mutation_type"] != "MOR" for m in dropped)
+
+    # Higher weight is emitted before a lower-weight operator on the same line
+    # (ordering applies when a mutant budget is set).
+    weighted = generate_mutants(
+        source, limit=6, mode="stratified_floor",
+        operator_weights={"MOR": 10.0, "COR": 0.1},
+    )
+    assert weighted[0]["mutation_type"] == "MOR"
+    for mutant in weighted:
+        compile(mutant["source"], "<mutant>", "exec")
+
+
 def test_new_operators_scp_cdr_arc_and_float_lcr():
     source = (
         "def f(s, n, x, a, b):\n"

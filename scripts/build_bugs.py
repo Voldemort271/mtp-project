@@ -104,6 +104,29 @@ def _sample_mode() -> str:
     return os.environ.get("MLPMT_SAMPLE_MODE", "stratified_floor")
 
 
+def _operator_weights() -> dict[str, float] | None:
+    """Operator-class weights from ``MLPMT_OPERATOR_WEIGHTS``.
+
+    Format: ``OP:weight,OP:weight`` (e.g.
+    ``MLPMT_OPERATOR_WEIGHTS=UOI:0,ATTR:0,SCP:3,ROOR:3,COR:3,CBR:3``).
+    A weight of 0 excludes the operator; higher weights get the budget first.
+    Unlisted operators default to 1.0. Returns ``None`` when unset.
+    """
+    raw = os.environ.get("MLPMT_OPERATOR_WEIGHTS", "").strip()
+    if not raw:
+        return None
+    weights: dict[str, float] = {}
+    for part in raw.split(","):
+        if ":" not in part:
+            continue
+        op, _, value = part.partition(":")
+        try:
+            weights[op.strip()] = float(value)
+        except ValueError:
+            continue
+    return weights or None
+
+
 def prepare_checkout(checkout: Path, project: str) -> None:
     """Apply any test-infra patches needed to run the suite on this pytest."""
     if project == "thefuck":
@@ -432,6 +455,7 @@ def version_pairs(
         seed=_stable_seed(version_name, relative_file),
         mode=mode,
         priority_lines=priority_lines,
+        operator_weights=_operator_weights(),
     )
     print(
         f"  [{version_name}::{relative_file}] {len(mutants)} mutants | "

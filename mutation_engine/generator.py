@@ -46,6 +46,7 @@ def generate_mutants(
     mode: str = "uniform",
     only_lines: set[int] | None = None,
     priority_lines: set[int] | None = None,
+    operator_weights: dict[str, float] | None = None,
 ) -> list[dict]:
     """Return one entry per distinct mutant.
 
@@ -74,6 +75,14 @@ def generate_mutants(
       actually be localized, instead of uniformly across the file. Requires
       ``priority_lines``.
 
+    ``operator_weights`` maps a ``mutation_type`` to a non-negative weight.
+    A weight of ``0`` excludes that operator entirely; higher weights make the
+    operator's candidates be emitted earlier (more of the budget), by sorting
+    candidates within each line by weight before the round-robin. Unlisted
+    operators default to ``1.0``. This is the knob for spending the budget on
+    the operator classes that empirically produce more fail->pass (repair)
+    flips; see the corpus analysis in the README.
+
     ``only_lines`` restricts mutation to the given source lines (mutants on any
     other line are never generated). Used by diagnostics to mutate just the
     fault line without paying the whole-file generation cost.
@@ -88,19 +97,32 @@ def generate_mutants(
     )
     if only_lines is not None:
         candidates = [c for c in candidates if c.line in only_lines]
+    if operator_weights:
+        # Drop operators weighted to zero (pure-noise classes).
+        candidates = [
+            c for c in candidates
+            if operator_weights.get(c.mutation_type, 1.0) > 0
+        ]
+
+    def _weight(candidate: Candidate) -> float:
+        return operator_weights.get(candidate.mutation_type, 1.0) if operator_weights else 1.0
+
     if limit is None:
         candidates = list(candidates)
     elif mode == "uniform":
         random.Random(seed).shuffle(candidates)
+        if operator_weights:
+            # Stable sort: high-weight operators first, ties keep the shuffle.
+            candidates.sort(key=lambda c: -_weight(c))
     elif mode == "stratified_floor":
-        candidates = _round_robin_candidates(candidates, seed)
+        candidates = _round_robin_candidates(candidates, seed, operator_weights)
     elif mode == "coverage_floor":
         priorities = priority_lines or set()
         priority = [c for c in candidates if c.line in priorities]
         rest = [c for c in candidates if c.line not in priorities]
-        candidates = _round_robin_candidates(priority, seed) + _round_robin_candidates(
-            rest, seed + 1
-        )
+        candidates = _round_robin_candidates(
+            priority, seed, operator_weights
+        ) + _round_robin_candidates(rest, seed + 1, operator_weights)
     else:
         raise ValueError(f"Unknown mode {mode!r}")
 
@@ -162,12 +184,17 @@ def generate_mutants(
 
 
 def _round_robin_candidates(
-    candidates: list[Candidate], seed: int
+    candidates: list[Candidate],
+    seed: int,
+    operator_weights: dict[str, float] | None = None,
 ) -> list[Candidate]:
     """Order candidates line-by-line, round-robin, deterministic per seed.
 
     Every mutatable line contributes one candidate before any line contributes
-    a second, which spreads a fixed mutant budget across the most lines.
+    a second, which spreads a fixed mutant budget across the most lines. Within
+    a line, candidates are ordered by ``operator_weights`` (higher first, ties
+    keep the seeded shuffle) so higher-weight operator classes get the budget
+    first.
     """
     rng = random.Random(seed + 1)
     by_line: dict[int, list[Candidate]] = {}
@@ -176,6 +203,10 @@ def _round_robin_candidates(
     lines = sorted(by_line)
     for line in lines:
         rng.shuffle(by_line[line])
+        if operator_weights:
+            by_line[line].sort(
+                key=lambda c: -operator_weights.get(c.mutation_type, 1.0)
+            )
     ordered: list[Candidate] = []
     index = 0
     while True:
