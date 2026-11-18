@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import libcst as cst
-from libcst.metadata import MetadataWrapper
 
-from mutation_engine.mutators import CandidateVisitor
+from mutation_engine.generator import _parse
 
 
 def node_metadata(
@@ -18,12 +17,10 @@ def node_metadata(
 
     Candidates are matched by line and mutation type; ``detail`` is ignored
     because MOR mutants are identified by their replacement operator, which is
-    not part of the candidate's own metadata.
+    not part of the candidate's own metadata. Uses the generator's parser so
+    attribute-name candidates (ASW) are collected too.
     """
-    wrapper = MetadataWrapper(cst.parse_module(source_text))
-    visitor = CandidateVisitor(wrapper.module, wrapper)
-    wrapper.module.visit(visitor)
-    module = wrapper.module
+    module, wrapper, visitor = _parse(source_text)
     for candidate in visitor.candidates:
         if candidate.line == line and candidate.mutation_type == mutation_type:
             depth, parent = _depth_and_parent(module, candidate.node)
