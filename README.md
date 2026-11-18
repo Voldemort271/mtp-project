@@ -2,7 +2,7 @@
 
 A fault-localization pipeline for Python that **predicts** mutation-testing outcomes with a lightweight ML model instead of executing every mutant, delivering a behavioral (mutation-based) signal at near-spectrum-based (SBFL) cost. On the clean corpus, SBFL is the strongest method overall; ML-PMT is a fast approximation of the mutation signal and the best signal only where a fault is *expressible* by the operators.
 
-It is evaluated on real BugsInPy bugs. Current slice: **39 bugs** across `tqdm`, `thefuck`, and `black` (with their fixed versions as clean training groups), **236,013 test–mutant pairs**, 311 known fault lines, and **19 operator families**. The mutation engine covers operator swaps, literals, negation, argument removal, index perturbation, string/regex perturbations, and more. The build is deterministic (sandboxed mutant runs, fixed hash seed, flaky-cell guard, fault-agnostic sampling) and parallelized.
+It is evaluated on real BugsInPy bugs. Current slice: **39 bugs** across `tqdm`, `thefuck`, and `black` (with their fixed versions as clean training groups), **236,013 test–mutant pairs**, 311 known fault lines, and **22 operator families**. The mutation engine covers operator swaps, literals, negation, argument removal, index perturbation, string/regex perturbations, and more. The build is deterministic (sandboxed mutant runs, fixed hash seed, flaky-cell guard, fault-agnostic sampling) and parallelized.
 
 > Historical results and the changelog are preserved in
 > [`docs/RESULTS_HISTORY.md`](docs/RESULTS_HISTORY.md).
@@ -91,7 +91,7 @@ Four stages, wired end to end:
 
 | Stage | Module | What it does |
 |---|---|---|
-| Mutation engine | `mutation_engine/` | LibCST transformers generate mutants across 19 operator families: **MOR** (`+ - * / @`), **ROOR** (`== != < <= > >=`, `in`, `is`), **COR** (`and`/`or`), **CBR** (drop one boolean operand), **ASR** (`+= -= *= /=`), **LCR** (numeric/boolean literals), **NOTR** (`not`), **AAR** (argument removal), **INX** (index/slice), **UOI** (unary insert/remove), **LVR** (literal-value), **SCP** (string/regex), **ATTR**, **CDR**, **RTR**, **ARC**, **EXM**, **SVR**, **BOR**. Operators are attributed to the operator token's line so multi-line boolean expressions localize correctly. |
+| Mutation engine | `mutation_engine/` | LibCST transformers generate mutants across 22 operator families: **MOR** (`+ - * / @`), **ROOR** (`== != < <= > >=`, `in`, `is`), **COR** (`and`/`or`), **CBR** (drop one boolean operand), **OSW** (operand swap), **ASR** (`+= -= *= /=` + bitwise `&= |= ^= <<= >>=`), **LCR** (numeric/boolean literals), **NOTR** (`not`), **AAR** (argument removal), **INX** (index/slice), **VPM** (variable ±1), **UOI** (unary insert/remove), **LVR** (literal-value), **SCP** (string/regex), **ASW** (attribute-name swap), **ATTR**, **CDR**, **RTR**, **ARC**, **EXM**, **FCS** (`any`/`all`, `min`/`max`), **SVR**, **BOR**. Operators are attributed to the operator token's line so multi-line boolean expressions localize correctly. |
 | Execution runner | `execution/` | Runs real pytest per mutant in a subprocess; per-test results from junitxml and per-test line coverage from pytest-cov contexts. (`runner.py` is the in-process runner for the synthetic demo.) |
 | Feature extraction | `features/` | One row per `(source_version, mutant, test)` with `mutation_type`, `mutated_operator`, `replacement_operator`, AST depth, parent node type, per-test coverage, and baseline test result. |
 | Model & ranker | `ml_pmt/` | Gradient-boosted classifier (ordinal-encoded operator features) predicts per-test outcome-change probabilities, aggregated into an Ochiai/Metallaxis-style line score. |
@@ -194,6 +194,40 @@ MBFL-real 60.6 s | ML-PMT 68.9 s | SBFL 3.0 s. The benchmark under-represents
 MBFL because it executes only 60 mutants; at the full-corpus cost (~275 mutant
 runs/bug) ML-PMT's ~2-test-run inference is far cheaper.
 
+### The expressible regime: QuixBugs
+
+QuixBugs is a **separate** benchmark of small programs with **single-line bugs
+from the Quixey Challenge** — real programmer mistakes (not synthetic
+mutations), but in tiny algorithmic programs rather than real projects. It is
+kept separate from BugsInPy (`data/quixbugs/`, `scripts/build_quixbugs.py`,
+`scripts/evaluate_quixbugs.py`).
+
+With the operator expansion it is **65% expressible (13/20)** vs BugsInPy's 26%
+— and the method ranking **flips**:
+
+```
+                        BugsInPy (39)   QuixBugs (18)
+expressible             26%             65%
+best method             SBFL  0.452     MBFL-real  0.585
+ML-PMT                  0.306          0.353 (18) / 0.418 (20)
+```
+
+QuixBugs aggregate (18 bugs with SBFL coverage):
+
+```
+                 top1  top5  top10    mrr
+MBFL-real        0.389 0.833 0.889  0.585
+SBFL-ochiai      0.222 0.778 0.889  0.449
+Hybrid           0.222 0.833 0.889  0.443
+SBFL-tarantula   0.167 0.778 0.889  0.408
+ML-PMT           0.167 0.611 0.889  0.353
+```
+
+ML-PMT finds **every expressible QuixBugs fault in the top 10** (expressible
+subset MRR 0.427, top-10 1.00). The takeaway: **on real-project (structural)
+faults SBFL wins; on expressible single-line faults the mutation signal wins.**
+ML-PMT tracks the mutation signal but carries prediction error.
+
 ### Where SBFL is weak: the diffuse-coverage benchmark
 
 `diffuse/` + `scripts/evaluate_diffuse.py` provide a complementary benchmark in which every test covers the fault line (diffuse coverage), so coverage cannot discriminate the fault. There, the mutation signal dominates:
@@ -217,7 +251,7 @@ Caveat on the diffuse numbers: the modules were engineered so that, in most case
 ```
 target_model/        # synthetic NumPy Markowitz subject + oracle (smoke demo)
 diffuse/             # diffuse-coverage benchmark modules (SBFL-weak setting)
-mutation_engine/     # LibCST mutators (19 operator families) + generator
+mutation_engine/     # LibCST mutators (22 operator families) + generator
 execution/           # subprocess pytest runner (+ coverage contexts); in-process runner
 features/            # AST depth + parent-node extraction
 ml_pmt/              # classifier, label derivation, grouped split, ranking, predict+rank

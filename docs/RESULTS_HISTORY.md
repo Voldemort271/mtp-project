@@ -3,7 +3,7 @@
 This file records how ML-PMT's methodology, corpus, and results evolved, so
 older numbers are preserved in context rather than overwritten. Each section
 lists the corpus, the pipeline change, and the leave-one-bug-out results at
-that point. The README always reflects the **current** version (v6).
+that point. The README always reflects the **current** version (v7).
 
 Metrics: `top-1`, `top-5`, `top-10`, `MRR` (mean reciprocal rank), `EXAM`
 (fraction of candidate lines inspected). Expressible = faults with at least one
@@ -11,7 +11,68 @@ mutant that flips a *failing* test.
 
 ---
 
-## v6 — Clean corpus build (current)
+## v7 — QuixBugs benchmark + operator expansion (current)
+
+**Commits:** `32e7515` (gap operators) · `0f5a177` (QuixBugs builder) ·
+`evaluate_quixbugs.py`
+
+### Operator expansion (5 gap operators)
+
+The 19-operator set could not express many single-line faults. Added:
+- **OSW** — operand swap (`a op b` → `b op a`; `x < y` → `y < x`).
+- **VPM** — variable ±1 in call arguments, subscript indices, slice bounds.
+- **ASW** — attribute-name swap with a same-suffix sibling
+  (`x.outgoing_nodes` → `x.incoming_nodes`).
+- **ASR** extended with bitwise augmented assignment (`&= |= ^= <<= >>=`).
+- **FCS** extended with `any`↔`all`, `min`↔`max`.
+
+Now **22 operator families**. On QuixBugs these raised expressibility from
+~7/41 to **15/41** by repair-mutant existence (and 13/20 measured).
+
+### QuixBugs benchmark (separate from BugsInPy, not merged)
+
+QuixBugs is an independent benchmark of ~40 small programs with **single-line
+bugs from the Quixey Challenge** — real programmer mistakes, *not* synthetic
+mutations, but in tiny algorithmic programs (not real-project complexity).
+Built by `scripts/build_quixbugs.py` (JSON-test programs; per-test timeouts;
+generator/Node-based tests skipped).
+
+**Corpus:** 20 JSON-testable bugs · 51,855 pairs · 44 fault lines ·
+**13/20 expressible (65%)**.
+
+**Aggregate (18 bugs with SBFL coverage):**
+
+| Method | Top-1 | Top-5 | Top-10 | MRR |
+|---|---|---|---|---|
+| MBFL-real | 0.389 | 0.833 | 0.889 | **0.585** |
+| SBFL-ochiai | 0.222 | 0.778 | 0.889 | 0.449 |
+| Hybrid | 0.222 | 0.833 | 0.889 | 0.443 |
+| SBFL-tarantula | 0.167 | 0.778 | 0.889 | 0.408 |
+| ML-PMT | 0.167 | 0.611 | 0.889 | 0.353 |
+
+ML-PMT over all 20 bugs: MRR 0.418, top-10 0.90; expressible subset (13):
+MRR 0.427, top-10 **1.00**. (Two generator-based programs — `flatten`,
+`kheapsort` — produced no coverage, so SBFL is over 18 bugs; all methods share
+that 18-bug set for a fair comparison.)
+
+### BugsInPy vs QuixBugs — the expressibility story
+
+| | BugsInPy (real projects) | QuixBugs (real single-line) |
+|---|---|---|
+| Bugs | 39 | 20 |
+| Expressible | 10 (26%) | **13 (65%)** |
+| Best method | **SBFL** (0.452) | **MBFL-real** (0.585) |
+| ML-PMT | 0.306 | 0.353–0.418 |
+
+The method ranking **flips with expressibility**: on structural real-project
+faults SBFL wins; on expressible single-line faults the mutation signal (real
+MBFL) wins. ML-PMT tracks the mutation signal but carries prediction error.
+This is the project's core result, now demonstrated on two contrasting real-bug
+benchmarks.
+
+---
+
+## v6 — Clean corpus build
 
 **Commits:** `6c72677` (clean corpus) · `000fcc2` (evaluation NaN/benchmark
 fixes)
