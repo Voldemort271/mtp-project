@@ -29,6 +29,18 @@ The 19-operator set could not express many single-line faults. Added:
 Now **22 operator families**. On QuixBugs these raised expressibility from
 ~7/41 to **15/41** by repair-mutant existence (and 13/20 measured).
 
+**BugsInPy rebuild with the new operators (negative).** Rebuilding the BugsInPy
+corpus with all 22 operators added ~4,300 mutants (OSW 4,029 · VPM 9,171 ·
+ASW 3,535) but almost **no fault-line flips** (OSW 1 · VPM 0 · ASW 0). The extra
+mutant volume also diluted the per-file budget enough to *drop* expressibility
+from **10/39 to 8/39** (tqdm-2/4 lost their expressing mutants). The BugsInPy
+corpus therefore **stays at the v6 (19-operator) artifact**; the operator
+expansion is **QuixBugs-specific**. To reproduce the BugsInPy corpus with the
+current code, build with
+`MLPMT_OPERATOR_WEIGHTS="OSW:0,VPM:0,ASW:0"`. This reinforces the thesis:
+real-project faults are structural, and single-line operators neither express
+them nor help by being added.
+
 ### QuixBugs benchmark (separate from BugsInPy, not merged)
 
 QuixBugs is an independent benchmark of ~40 small programs with **single-line
