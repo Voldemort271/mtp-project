@@ -41,6 +41,16 @@ current code, build with
 real-project faults are structural, and single-line operators neither express
 them nor help by being added.
 
+**Operator weighting (also negative).** A second rebuild excluded the new
+operators *and* the two that express zero fault lines (UOI, ATTR), while
+boosting the impactful ones (SCP·ROOR·COR·CBR ×3):
+`MLPMT_OPERATOR_WEIGHTS="OSW:0,VPM:0,ASW:0,UOI:0,ATTR:0,SCP:3,ROOR:3,COR:3,CBR:3"`.
+It restored tqdm-2/4 (lost by the uniform rebuild) but produced the **same
+10/39 expressible** and **MRR 0.303 vs 0.306** — no gain. So *no operator-side
+change* (adding, dropping, or reweighting) moves BugsInPy: the 29 structural
+faults have no expressing operator at any weight. The BugsInPy corpus stays at
+v6.
+
 ### QuixBugs benchmark (separate from BugsInPy, not merged)
 
 QuixBugs is an independent benchmark of ~40 small programs with **single-line
