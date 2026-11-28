@@ -49,6 +49,12 @@ ML-PMT ~1.7 s, MBFL-real ~5.6 s mean / 1.5 s median. QuixBugs runs mutants
 in-process, so MBFL-real is far cheaper than on BugsInPy and ML-PMT's cost
 advantage largely disappears (its time is dominated by feature extraction).
 
+**Corrections & cleanup.** The engine exposes **23 operator families** (v7
+under-counted it as 22; the BugsInPy corpus observed 19 of them). The BugsInPy
+fault labels also drop **48 blank/comment-only lines** that no operator can
+mutate — **311 → 263 mutable fault lines** — which leaves every model/ranking
+metric and all 236,013 pairs unchanged (the removed lines were never rankable).
+
 ---
 
 ## v7 — QuixBugs benchmark + operator expansion
@@ -66,7 +72,7 @@ The 19-operator set could not express many single-line faults. Added:
 - **ASR** extended with bitwise augmented assignment (`&= |= ^= <<= >>=`).
 - **FCS** extended with `any`↔`all`, `min`↔`max`.
 
-Now **22 operator families**. On QuixBugs these raised expressibility from
+Now **23 operator families**. On QuixBugs these raised expressibility from
 ~7/41 to **15/41** by repair-mutant existence (and 13/20 measured).
 
 **BugsInPy rebuild with the new operators (negative).** Rebuilding the BugsInPy
