@@ -206,27 +206,35 @@ With the operator expansion it is **65% expressible (13/20)** vs BugsInPy's 26%
 — and the method ranking **flips**:
 
 ```
-                        BugsInPy (39)   QuixBugs (18)
+                        BugsInPy (39)   QuixBugs (20)
 expressible             26%             65%
 best method             SBFL  0.452     MBFL-real  0.585
-ML-PMT                  0.306          0.353 (18) / 0.418 (20)
+ML-PMT                  0.306          0.35–0.44 (build-sensitive)
 ```
 
-QuixBugs aggregate (18 bugs with SBFL coverage):
+Full-pipeline rebuild (`scripts/build_quixbugs.py` → `scripts/evaluate_quixbugs.py`,
+~6 min: 5m52s build + 12s eval); aggregate over the 18 bugs with SBFL coverage:
 
 ```
                  top1  top5  top10    mrr
 MBFL-real        0.389 0.833 0.889  0.585
+Hybrid           0.278 0.833 0.889  0.486
 SBFL-ochiai      0.222 0.778 0.889  0.449
-Hybrid           0.222 0.833 0.889  0.443
+ML-PMT           0.278 0.722 0.889  0.443
 SBFL-tarantula   0.167 0.778 0.889  0.408
-ML-PMT           0.167 0.611 0.889  0.353
 ```
 
-ML-PMT finds **every expressible QuixBugs fault in the top 10** (expressible
-subset MRR 0.427, top-10 1.00). The takeaway: **on real-project (structural)
-faults SBFL wins; on expressible single-line faults the mutation signal wins.**
-ML-PMT tracks the mutation signal but carries prediction error.
+ML-PMT over all 20 bugs: MRR 0.474, top-10 0.90; expressible subset (13):
+MRR 0.550, top-10 **1.00**. **Build sensitivity:** ~0.6% of mutant rows flip
+between builds (per-test timeout/coverage on complexity-changing mutants), so
+the model-based methods move while MBFL-real and SBFL do not; an earlier build
+of the same corpus gave ML-PMT 0.353 (expressible 0.427). Cite ML-PMT as
+**≈0.35–0.44**, not a single point.
+
+ML-PMT finds **every expressible QuixBugs fault in the top 10**. The takeaway:
+**on real-project (structural) faults SBFL wins; on expressible single-line
+faults the mutation signal wins.** ML-PMT tracks the mutation signal but
+carries prediction error.
 
 ### Where SBFL is weak: the diffuse-coverage benchmark
 

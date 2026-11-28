@@ -3,7 +3,7 @@
 This file records how ML-PMT's methodology, corpus, and results evolved, so
 older numbers are preserved in context rather than overwritten. Each section
 lists the corpus, the pipeline change, and the leave-one-bug-out results at
-that point. The README always reflects the **current** version (v7).
+that point. The README always reflects the **current** version (v8).
 
 Metrics: `top-1`, `top-5`, `top-10`, `MRR` (mean reciprocal rank), `EXAM`
 (fraction of candidate lines inspected). Expressible = faults with at least one
@@ -11,7 +11,47 @@ mutant that flips a *failing* test.
 
 ---
 
-## v7 — QuixBugs benchmark + operator expansion (current)
+## v8 — QuixBugs full-pipeline rerun (current)
+
+**Change:** full-pipeline rerun from a clean build.
+
+Re-ran QuixBugs end-to-end from scratch (`build_quixbugs.py` →
+`evaluate_quixbugs.py`) to check reproducibility: **5m52s build + 12s eval ≈ 6
+min**. The corpus reproduced at the same size — 20 bugs · 51,855 pairs · 6,559
+mutants · 44 fault lines · **13/20 expressible (65%)** — but not byte-identically:
+~0.6% of rows differ (`outcome_changed` 321, `test_covers_mutation` 249; source,
+mutants, features and fault labels are identical). The flips are on
+complexity-changing mutants near the 0.2 s per-test timeout, so MBFL-real and
+SBFL are stable while the model-based methods move.
+
+**Aggregate (18 bugs with SBFL coverage, fresh build):**
+
+| Method | Top-1 | Top-5 | Top-10 | MRR |
+|---|---|---|---|---|
+| MBFL-real | 0.389 | 0.833 | 0.889 | **0.585** |
+| Hybrid | 0.278 | 0.833 | 0.889 | 0.486 |
+| SBFL-ochiai | 0.222 | 0.778 | 0.889 | 0.449 |
+| ML-PMT | 0.278 | 0.722 | 0.889 | 0.443 |
+| SBFL-tarantula | 0.167 | 0.778 | 0.889 | 0.408 |
+
+ML-PMT over all 20 bugs: MRR 0.474, top-10 0.90; expressible subset (13):
+MRR 0.550, top-10 **1.00**.
+
+**Reproducibility.** The earlier build of the same corpus (the v7 artifact) gave
+ML-PMT **0.353** / Hybrid 0.443 / expressible-subset 0.427 on the same code. The
+spread (ML-PMT ≈0.35–0.44 aggregate) is entirely the ~0.6% flaky mutant
+outcomes, not a code change; MBFL-real (0.585) and SBFL (0.408–0.449) are
+identical across builds. A single stable number needs the per-test timeout made
+deterministic (pending).
+
+**Inference cost** (measured, model pre-trained; per QuixBugs bug): SBFL ~0.05 s,
+ML-PMT ~1.7 s, MBFL-real ~5.6 s mean / 1.5 s median. QuixBugs runs mutants
+in-process, so MBFL-real is far cheaper than on BugsInPy and ML-PMT's cost
+advantage largely disappears (its time is dominated by feature extraction).
+
+---
+
+## v7 — QuixBugs benchmark + operator expansion
 
 **Commits:** `32e7515` (gap operators) · `0f5a177` (QuixBugs builder) ·
 `evaluate_quixbugs.py`
