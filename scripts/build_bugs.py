@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import os
 import pickle
 import random
@@ -11,6 +12,7 @@ import re
 import shutil
 import sys
 import time
+import tokenize
 from collections import Counter
 from pathlib import Path
 
@@ -179,8 +181,37 @@ def read_info(bug_dir: Path) -> dict:
     return info
 
 
-def fault_lines(patch_text: str) -> dict[str, list[int]]:
-    """Map file -> buggy line numbers the fix removes or changes."""
+def _mutable_lines(source: str) -> set[int]:
+    """Line numbers carrying a mutable token (code or string).
+
+    Blank and comment-only lines are excluded: no operator can mutate them, so
+    counting them as fault lines only inflates the unreachable set. String
+    lines are *kept* because SCP mutates strings (including docstrings).
+    """
+    lines: set[int] = set()
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(source).readline):
+            if token.type in (
+                tokenize.NAME,
+                tokenize.NUMBER,
+                tokenize.OP,
+                tokenize.STRING,
+            ):
+                lines.update(range(token.start[0], token.end[0] + 1))
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        pass
+    return lines
+
+
+def fault_lines(
+    patch_text: str, checkout: Path | None = None
+) -> dict[str, list[int]]:
+    """Map file -> buggy line numbers the fix removes or changes.
+
+    With ``checkout`` (the buggy project root), blank and comment-only lines
+    are dropped: no operator can mutate them, so they would otherwise inflate
+    the unreachable fault set. Code and string lines are kept.
+    """
     result: dict[str, list[int]] = {}
     current_file = None
     old_line = None
@@ -201,6 +232,20 @@ def fault_lines(patch_text: str) -> dict[str, list[int]]:
         elif line.startswith(" ") or line.startswith("\\"):
             if old_line is not None:
                 old_line += 1
+    if checkout is not None:
+        filtered: dict[str, list[int]] = {}
+        for file, lines in result.items():
+            source = checkout / file
+            if not source.exists():
+                filtered[file] = lines
+                continue
+            code = _mutable_lines(
+                source.read_text(encoding="utf-8", errors="replace")
+            )
+            kept = [line for line in lines if line in code]
+            if kept:
+                filtered[file] = kept
+        result = filtered
     return {f: lines for f, lines in result.items() if lines}
 
 
@@ -540,7 +585,7 @@ def _version_task(spec: dict, tests: list[str], is_fixed: bool, task_index: int)
     sandbox = make_sandbox(
         fixed_checkout if is_fixed else checkout, name, project
     )
-    faults = fault_lines((bug_dir / "bug_patch.txt").read_text())
+    faults = fault_lines((bug_dir / "bug_patch.txt").read_text(), checkout)
     version_name = f"{project}-{bug}" + ("-fixed" if is_fixed else "")
 
     # Baseline once per version (not per fault file). A transient failure under
@@ -619,7 +664,7 @@ def build_corpus(
         except RuntimeError as exc:
             print(f"  SKIP {project}-{bug}: {exc}", flush=True)
             continue
-        faults = fault_lines((bug_dir / "bug_patch.txt").read_text())
+        faults = fault_lines((bug_dir / "bug_patch.txt").read_text(), checkout)
         print(
             f"  {project} bug {bug}: {len(tests)} tests "
             f"({len(failing)} failing: {[t.rsplit('::', 1)[-1] for t in failing]}), "

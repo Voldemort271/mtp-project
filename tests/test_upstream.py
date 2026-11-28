@@ -139,6 +139,32 @@ def test_fault_lines_parser_maps_patch_hunks_to_buggy_lines():
     assert faults == {"tqdm/_tqdm.py": [41, 42]}
 
 
+def test_fault_lines_with_checkout_drops_blank_and_comment_lines(tmp_path):
+    source = (
+        "# leading comment\n"
+        "x = 1\n"
+        "\n"
+        "y = 'a docstring'\n"
+    )
+    checkout = tmp_path
+    (checkout / "pkg").mkdir()
+    (checkout / "pkg" / "m.py").write_text(source)
+    patch = (
+        "diff --git a/pkg/m.py b/pkg/m.py\n"
+        "@@ -1,4 +1,1 @@\n"
+        "-# leading comment\n"
+        "-x = 1\n"
+        "-\n"
+        "-y = 'a docstring'\n"
+        "+# changed\n"
+    )
+
+    faults = fault_lines(patch, checkout)
+
+    # strings stay (SCP mutates them); blank and comment-only lines are dropped.
+    assert faults == {"pkg/m.py": [2, 4]}
+
+
 def test_extended_engine_finds_roor_and_cor_mutants():
     source = "def f(x, total):\n    if x > 0 and total:\n        return x + 1\n    return total or 0\n"
     mutants = generate_mutants(source)
