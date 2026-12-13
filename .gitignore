@@ -32,6 +32,3 @@ artifacts/
 
 # Logs
 *.log
-
-# Nested artifact repo kept local; the packaged artifact_ast2027.zip is committed
-docs/part1/artifact_ast2027/
