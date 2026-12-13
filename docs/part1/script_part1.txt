@@ -1,0 +1,47 @@
+1
+Good afternoon all, I am Shubham and my project was Predictive Mutation-based Fault Localization, under the guidance of Arpita ma'am.
+
+2
+Before we dive into the topic, I would like to introduce us to the term Fault Localization, or FL for short. FL is the art of figuring out the locations of faults in the codebase. Since projects can get huge, this is considered a critical yet time consuming part of debugging.
+
+3
+Modern-day FL methods are broadly divided into two classes. Mutation-based FL works by creating small changes in some lines of the code, like changing an operator and so on, and seeing how those changes affect the test outcomes. It is a very strong signal, but computationally intensive, as we get around thousands of mutants per program, which then need to execute all the tests.
+In contrast, Spectrum-based FL only takes into account what tests execute said lines. For example, if a line is being executed by all the tests that fail, and not by any passing test, there's a very high chance that this onel ine is faulty. It's very cheap and fast but the signal is kinda weak.
+Our model intends to achieve a middle ground between these two models, by getting MBFL's signal strength with significantly lesser cost. We try to predict test ourcomes on the mutants instead of executing them all.
+
+4
+Our training pipeline has two phases. In the first phase, we take the code and test results for a buggy piece of code, we generate mutants and then run the tests per mutant. Note that this only happens in the training phase, and not in the inference phase, as is the case with MBFL. After that, we store the test results in a csv file, indexed with the mutant and test pair. On this csv file, we train a pair model, which is a decision tree that learns the probability that the outcome of a test will change, given a mutant/test pair.
+
+5
+In phase 2 of the pipeline, we use the predicted probabilities from the pair model, alongwith some generated features per mutant/line pair. These features are like f_killed and p_killed. The label here is the suspiciousness, or the probability that the line is faulty. On this data, we train a random forest classifier.
+
+6
+We contrast the inference phase of our model with traditional MBFL here. In MBFL, we run all the tests per mutant, and assign an "outcome_changed" label if any mutant on that line flips the outcome to any test. On this label set, we calculate the suspiciousness per line, according to this formula. Then, we rank these lines in descending order of suspiciousness.
+
+7
+Inference phase in ML-PMT is quite similar, with the notable difference that we use the pair model to predict the outcome changed labels, rather than running all the tests per mutant. Then after collapsing the outcomes to one-per-line, we then use the same calculations as before. But this time, f_killed and p_killed are no longer just counts, they're probability summations.
+
+8
+And then, in the final version of our model, we use the random forest model trained in phase 2 to directly predict the suspiciousness, getting rid of the formula too. 
+
+9
+Now, some notes, these are the additional developments that we have done since the mid-term presentation. 
+We have done a major scope expansion, where we increased operators by 130%, expanded the used dataset by 22%. And we also added a new dataset QuixBugs. This dataset is made of relatively simple, single-line bugs which were derived from the Quixey Challenge, where real programmers had to find bugs in 60 seconds.
+We then implemented multiple fixes in the model to remove incorrect results. Like for example, there was a bug where the csv file had absolute file paths, but the model was matching them with relative paths, which meant none of them matched.
+On top of that, we also introduced new features like individually weighting operators, sandboxed execution, and also ran multiple ablation tests to figure out the best parameters for our model. One noteworthy change is that the feature aggregation in the inference step was done by max before, but we observed that aggregating them by mean gives us better performance. 
+The final and most noteworthy one is that we have submitted a short paper to the ICSE 2027 AST track. It's still under review.
+
+10
+With all that said, these are the updated results from the original dataset, BugsInPy. We focus on MRR here, which is the mean reciprocal rank, the higher the better. We also give two sets of results, one for the total dataset used, and one only for the fault lines that were expressible given our current operator set. We see that overall, SBFL performs better, however, in the expressible subset, MBFL takes the lead. In both cases, however, our model has been sort of in the middle. But significantly, it achieves these scores with over 139 times fewer executions than MBFL scores. 
+
+11
+The results for QuixBugs however, flip the picture, as SBFL does not perform as good as MBFL here, as these are simple bugs which are expressible by our operators. Also importantly, on the 13 expressible bugs in this dataset, our model ranks all of them in the top-10, and has an MRR of 0.55.
+
+12
+That said, we have come to the difficulties and limitations part, where our main two difficulties are expressibility and resources. Even after expanding the operator set by more than twice, only 10 of the 39 BugsInPy bugs were expressible. Now this is equal parts an operator set problem and a resource problem, as mutant generation takes a lot of CPU and RAM power. Our mutant generation had a hard cap of only 300 mutants per file. This meant that it couldn't reach fault lines which were located at higher line numbers. However even with this limitation, the whole process including the training and inference (for all the models together) took more than 30 hours.
+
+13
+Naturally, the future directions for this project include removing the hard cap on mutant generation, and adding in more of the operators and datasets. We would also like to look into expanding the method to other languages, to check the performance in those datasets. We could also try experimenting with whole other training methods, like training with ranking loss for the ranks themselves, instead of training for the probabilities and then ranking them. Lastly, we could create a standard python FL benchmark to be used for further research by other people.
+
+14
+That's it for my project, thanks everyone for listening. Any questions please.
