@@ -51,21 +51,46 @@ The chronological log of Part-2 experiments (with results as they land) is in
 
 ---
 
-## Commands (unchanged from Part 1)
+## Commands
 
-Everything runs through `scripts/mlpmt.py`, which delegates to focused scripts:
+One entry point — `scripts/mlpmt.py` — delegates to the focused scripts (run
+`uv run python scripts/mlpmt.py <mode> --help` for options).
 
 ```bash
 uv sync
-uv run python scripts/mlpmt.py build      # BugsInPy corpus (add --workers 8)
-uv run python scripts/mlpmt.py evaluate   # leave-one-bug-out Top-k / MRR / EXAM
-uv run python scripts/mlpmt.py baselines  # SBFL vs real MBFL
-uv run python scripts/mlpmt.py train      # fit + save model
-uv run python scripts/mlpmt.py test
+
+# environment + corpora
+uv run python scripts/mlpmt.py setup              # provision BugsInPy (clone + venvs)
+uv run python scripts/mlpmt.py build --workers 8  # build the BugsInPy corpus
+uv run python scripts/mlpmt.py build-quixbugs     # build the QuixBugs corpus
+uv run python scripts/mlpmt.py status             # corpus/model status
+
+# train + evaluate
+uv run python scripts/mlpmt.py train              # fit + save the model
+uv run python scripts/mlpmt.py evaluate           # BugsInPy LOO Top-k / MRR / EXAM
+uv run python scripts/mlpmt.py evaluate-quixbugs  # QuixBugs metrics
+uv run python scripts/mlpmt.py pairs              # pair metrics (AUC/AP/Brier)
+uv run python scripts/mlpmt.py baselines          # SBFL vs real MBFL
+uv run python scripts/mlpmt.py benchmark          # exact wall-clock timing
+uv run python scripts/mlpmt.py diffuse            # diffuse-coverage benchmark
+uv run python scripts/mlpmt.py compare            # model-configuration comparison
+
+# experiments + full pipeline
+uv run python scripts/mlpmt.py experiments --corpus bugsinpy  # Block-1, bootstrap CIs
+uv run python scripts/mlpmt.py experiments --corpus quixbugs
+uv run python scripts/mlpmt.py run-all                         # train -> eval -> baselines -> timing
+
+# inference + tests
+uv run python scripts/mlpmt.py localize --model artifacts/model.joblib \
+  --candidates data/candidate_pairs.csv --baseline-tests data/baseline_tests.csv
+uv run python scripts/mlpmt.py demo
+uv run python scripts/mlpmt.py test -- -q
 ```
 
-Full pipeline details, architecture, and reproduction steps are in the Part-1
-docs: [`docs/part1/README_part1.md`](docs/part1/README_part1.md).
+`setup` is needed once (BugsInPy only); `build-quixbugs`, `diffuse`, `demo` and
+`test` need no benchmark environment. Full architecture/reproduction details are
+in [`docs/part1/README_part1.md`](docs/part1/README_part1.md); the current
+two-week working plan is [`docs/NEXT_2_WEEKS.md`](docs/NEXT_2_WEEKS.md).
 
 ## Project structure (high level)
 
@@ -74,11 +99,13 @@ mutation_engine/   # LibCST mutators (23 operator families) + generator
 execution/         # sandboxed pytest runner (+ per-test coverage)
 features/          # AST depth + parent-node extraction
 ml_pmt/            # classifier, ranking, two-stage ranker, predict+rank
-scripts/           # build_bugs, evaluate_*, benchmark_time, mlpmt entry point
+scripts/           # mlpmt.py entry point + _common.py helpers; builders,
+                   # evaluators, experiment_* and diagnostic scripts
 data/              # pairs.csv + fault_labels.csv (generated)
 benchmarks/        # BugsInPy framework + checkouts + venvs (regenerated)
 docs/
-├── part1/         # archived Part-1 docs, paper, artifact, retrospective
+├── part1/         # archived Part-1 README, history, changelog, paper, figures
 ├── RESULTS_HISTORY.md  # Part-2 experiment log
-└── CHANGELOG.md    # Part-2 roadmap / upcoming changes
+├── CHANGELOG.md   # Part-2 roadmap / upcoming changes
+└── NEXT_2_WEEKS.md # current two-week working plan (Blocks 1–4)
 ```

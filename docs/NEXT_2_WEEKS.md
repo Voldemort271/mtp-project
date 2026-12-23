@@ -1,0 +1,91 @@
+# Next 2 weeks — laptop work plan (Part 2, Blocks 1–4)
+
+Working document. Context: only the laptop (Ryzen 7 5800H, 16 GB RAM, RTX 3050
+4 GB) for two weeks; the 64 GB university machine is ~1 month away; cloud is an
+optional bridge. **No Java port exists yet**, so the Defects4J corpus build is
+deferred. All Python work here fits the laptop (16 GB is enough); the GPU is not
+needed.
+
+---
+
+## Block 1 (Days 1–3) — Architecture experiments (Track C) — **DONE**
+
+> Results in [`RESULTS_HISTORY.md`](RESULTS_HISTORY.md) (P2.3): no robust cheap
+> lift; soft-OR aggregation is the only consistent (small) positive. Keep focus
+> on Blocks 2–4 (omission mining, Defects4J de-risk, C1 propagation features).
+
+Run the existing experiment scripts on both corpora (BugsInPy 39 bugs / 236k
+rows; QuixBugs 20 bugs / 52k rows); report **overall + expressible subset** with
+**bootstrap CIs**.
+
+Scripts:
+- `scripts/experiment_aggregation.py` — line aggregation: max / mean / median / soft-OR / top-2 / top-3
+- `scripts/experiment_calibration.py`, `experiment_calibration_eval.py` — Platt / isotonic calibration
+- `scripts/experiment_fusion.py` — learned SBFL+mutation fusion (C3)
+- `scripts/experiment_two_stage_features.py` — old 13 vs new 18 line features
+- `scripts/experiment_repair_model.py` — repair/fail-only training variants (A/B/C)
+- `scripts/compare_models.py` — model-configuration comparison
+
+**Goal:** find whether any C3/C4/two-stage variant gives a real lift over the
+current ML-PMT (BugsInPy 0.306 all / 0.535 expr; QuixBugs 0.443 all / 0.550
+expr).
+
+**Deliverable:** results table (MRR ± CI) → `docs/RESULTS_HISTORY.md`.
+**Success:** a variant beats current ML-PMT with a CI excluding 0.
+
+---
+
+## Block 2 (Days 4–5) — Omission-fault mining (Track B0)
+
+- Classify BugsInPy/QuixBugs patches: commission vs **omission**; pure-add vs
+  net-insertion; type of added code (guard / condition / statement / return / call).
+- Build a labeled omission subset and define insertion-point/gap ground truth.
+
+Starting facts (already measured): 0 pure-add, 21/40 net-insertion, 16
+single-fault-line bugs; `tqdm-3` is a pure omission (failing test but no removed
+code line → no fault line → dropped).
+
+**Deliverable:** `scripts/mine_omission_faults.py` + `omission_faults.csv` + counts.
+
+---
+
+## Block 3 (Days 6–7) — Defects4J de-risk (Track A0)
+
+- Write a one-page **replication spec** from the Metallaxis / MUSE / Defects4J
+  protocols (subjects, faults, tests, operators, metrics).
+- **Defects4J expressibility estimate:** sample ~20–50 bugs' patches and judge
+  whether a first-order mutant on the fault line could express each.
+  This decides whether the Java port is worth it before months of work.
+
+**Deliverable:** replication spec + estimated expressible fraction.
+
+---
+
+## Block 4 (Days 8–10) — One high-value prototype
+
+- **Option A (recommended): C1 propagation/observability proxy.** Add a feature
+  for "does the mutated line/value flow to a test assertion (or is it a condition
+  feeding one)?" and measure predictive lift on the expressible subsets.
+  Attacks the real gap: 0.45–0.55 predicted vs 0.79 MBFL-real.
+- **Option B: Java port scaffold.** JDK + JavaParser, operator interface, one
+  operator, run on a toy Java project (no Defects4J full build).
+
+**Deliverable:** prototype + lift number (A), or validated scaffold (B).
+
+---
+
+## What NOT to do on the laptop
+- The Defects4J corpus build (needs the Java port; 1–3 days even after).
+- More corpus expansion (tried: +1 expressible; not the lever).
+- More operator tweaks (tried: negative; dead end).
+
+## End-of-2-weeks deliverables
+1. Architecture experiment table with bootstrap CIs (Block 1).
+2. Omission-fault labeled subset + counts (Block 2).
+3. Metallaxis/MUSE/Defects4J replication spec + expressibility estimate (Block 3).
+4. C1 propagation prototype + lift, or Java port scaffold (Block 4).
+
+## Compute notes
+- Blocks 1–3 and Block-4A all fit the laptop.
+- Cloud (spot VM) only matters once the Java port is ready (a 50-bug Defects4J
+  corpus ≈ tens of dollars; see the Defects4J compute estimate).

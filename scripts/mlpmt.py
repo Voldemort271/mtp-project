@@ -1,16 +1,23 @@
-"""Streamlined entry point for running the ML-PMT pipeline in its modes.
+"""Streamlined entry point for the ML-PMT pipeline and companion benchmarks.
 
 Usage:
-    python scripts/mlpmt.py build        # build the BugsInPy historical corpus
-    python scripts/mlpmt.py status       # show corpus/model status
-    python scripts/mlpmt.py train        # fit and save the model
-    python scripts/mlpmt.py evaluate     # leave-one-bug-out localization metrics
-    python scripts/mlpmt.py pairs        # pair-prediction metrics (AUC/AP/Brier)
-    python scripts/mlpmt.py baselines    # compare vs SBFL and real-MBFL
-    python scripts/mlpmt.py compare      # compare model configurations
-    python scripts/mlpmt.py localize ... # rank lines for a new buggy program
-    python scripts/mlpmt.py demo         # synthetic smoke demo
-    python scripts/mlpmt.py test         # run the project test suite
+    python scripts/mlpmt.py setup              # provision the BugsInPy environment
+    python scripts/mlpmt.py build              # build the BugsInPy corpus
+    python scripts/mlpmt.py build-quixbugs     # build the QuixBugs corpus
+    python scripts/mlpmt.py status             # corpus/model status
+    python scripts/mlpmt.py train              # fit and save a model
+    python scripts/mlpmt.py evaluate           # leave-one-bug-out (BugsInPy)
+    python scripts/mlpmt.py evaluate-quixbugs  # localization on QuixBugs
+    python scripts/mlpmt.py pairs              # pair-prediction metrics
+    python scripts/mlpmt.py baselines          # SBFL / real-MBFL comparison
+    python scripts/mlpmt.py benchmark          # exact wall-clock timing
+    python scripts/mlpmt.py diffuse            # diffuse-coverage benchmark
+    python scripts/mlpmt.py experiments        # aggregation/calibration/repair
+    python scripts/mlpmt.py compare            # compare model configurations
+    python scripts/mlpmt.py run-all            # train -> evaluate -> baselines -> timing
+    python scripts/mlpmt.py localize ...       # rank lines for a new buggy program
+    python scripts/mlpmt.py demo               # synthetic smoke demo
+    python scripts/mlpmt.py test               # run the project test suite
 
 Each mode delegates to the focused script that implements it, so the
 fine-grained scripts remain the source of truth.
@@ -19,11 +26,9 @@ fine-grained scripts remain the source of truth.
 from __future__ import annotations
 
 import argparse
-import subprocess
-import sys
 from pathlib import Path
 
-from _common import PROJECT_ROOT
+from _common import PROJECT_ROOT, run_script
 
 SCRIPTS = PROJECT_ROOT / "scripts"
 DATA = PROJECT_ROOT / "data"
@@ -32,17 +37,25 @@ DEFAULT_MODEL = ARTIFACTS / "model.joblib"
 
 
 def _run(script: str, *args: str) -> int:
-    command = [sys.executable, str(SCRIPTS / script), *args]
-    return subprocess.run(command, cwd=PROJECT_ROOT, check=False).returncode
+    return run_script(script, *args, echo=True).returncode
+
+
+def mode_setup(args) -> int:
+    return _run("setup_benchmark.py", *(["--build"] if args.build else []))
 
 
 def mode_build(args) -> int:
-    extra = ["--out", str(args.out)] if args.out else []
-    if args.no_clean:
-        extra.append("--no-clean")
-    if args.workers:
-        extra += ["--workers", str(args.workers)]
-    return _run("build_bugs.py", *extra)
+    command = ["--out", str(args.out), "--workers", str(args.workers)]
+    if args.fresh:
+        command.append("--fresh")
+    return _run("build_bugs.py", *command)
+
+
+def mode_build_quixbugs(args) -> int:
+    command = ["--out", str(args.out)]
+    if args.limit:
+        command += ["--limit", str(args.limit)]
+    return _run("build_quixbugs.py", *command)
 
 
 def mode_status(args) -> int:
@@ -61,8 +74,14 @@ def mode_status(args) -> int:
             print(f"model.joblib:     saved ({DEFAULT_MODEL.stat().st_size / 1024:.0f} KiB)")
         else:
             print("model.joblib:     not trained yet (run 'mlpmt.py train')")
+        qpairs = DATA / "quixbugs" / "pairs.csv"
+        if qpairs.exists():
+            qframe = pd.read_csv(qpairs)
+            print(f"quixbugs:         {len(qframe)} rows, "
+                  f"{qframe['source_version'].nunique()} source versions")
         return 0
-    print("No corpus found at data/pairs.csv. Run 'python scripts/mlpmt.py build'.")
+    print("No corpus found at data/pairs.csv. Run 'python scripts/mlpmt.py setup' "
+          "then 'python scripts/mlpmt.py build'.")
     return 1
 
 
@@ -94,6 +113,16 @@ def mode_evaluate(args) -> int:
     return _run(*command)
 
 
+def mode_evaluate_quixbugs(args) -> int:
+    return _run(
+        "evaluate_quixbugs.py",
+        "--pairs",
+        str(args.pairs),
+        "--faults",
+        str(args.faults),
+    )
+
+
 def mode_pairs(args) -> int:
     return _run(
         "evaluate_model.py",
@@ -123,6 +152,45 @@ def mode_compare(args) -> int:
         str(args.pairs),
         "--seed",
         str(args.seed),
+    )
+
+
+def mode_benchmark(args) -> int:
+    return _run("benchmark_time.py")
+
+
+def mode_diffuse(args) -> int:
+    return _run("evaluate_diffuse.py")
+
+
+def mode_run_all(args) -> int:
+    command = []
+    if args.rebuild:
+        command.append("--rebuild")
+    if args.skip_benchmark:
+        command.append("--skip-benchmark")
+    return _run("run_all.py", *command)
+
+
+def mode_experiments(args) -> int:
+    if args.corpus == "quixbugs":
+        pairs = args.pairs or DATA / "quixbugs" / "pairs.csv"
+        faults = args.faults or DATA / "quixbugs" / "fault_labels.csv"
+        label = args.label or "QuixBugs"
+    else:
+        pairs = args.pairs or DATA / "pairs.csv"
+        faults = args.faults or DATA / "fault_labels.csv"
+        label = args.label or "BugsInPy"
+    return _run(
+        "experiment_block1.py",
+        "--pairs",
+        str(pairs),
+        "--faults",
+        str(faults),
+        "--label",
+        label,
+        "--bootstrap",
+        str(args.bootstrap),
     )
 
 
@@ -161,12 +229,23 @@ def main() -> int:
             option(child)
         return child
 
+    add("setup", "Provision the BugsInPy benchmark environment.", mode_setup, [
+        lambda p: p.add_argument("--build", action="store_true",
+                                 help="also run the corpus build afterwards"),
+    ])
     add("build", "Build the BugsInPy historical corpus.", mode_build, [
-        lambda p: p.add_argument("--out", type=Path, help="output directory"),
-        lambda p: p.add_argument("--no-clean", action="store_true",
-                                 help="exclude the clean base program"),
-        lambda p: p.add_argument("--workers", type=int,
-                                 help="parallel workers for the mutant executions (0 = auto)"),
+        lambda p: p.add_argument("--out", type=Path, default=DATA,
+                                 help="output directory"),
+        lambda p: p.add_argument("--workers", type=int, default=1,
+                                 help="parallel workers for mutant execution (0 = auto)"),
+        lambda p: p.add_argument("--fresh", action="store_true",
+                                 help="discard cached per-version checkpoints"),
+    ])
+    add("build-quixbugs", "Build the QuixBugs corpus.", mode_build_quixbugs, [
+        lambda p: p.add_argument("--out", type=Path, default=DATA / "quixbugs",
+                                 help="output directory"),
+        lambda p: p.add_argument("--limit", type=int, default=0,
+                                 help="only build the first N programs (debug)"),
     ])
     add("status", "Show corpus and model status.", mode_status)
     add("train", "Fit and save a model from the corpus.", mode_train, [
@@ -176,12 +255,20 @@ def main() -> int:
                                  help="scoring architecture (default: max)"),
         lambda p: p.add_argument("--output", type=Path, default=DEFAULT_MODEL),
     ])
-    add("evaluate", "Leave-one-bug-out localization metrics.", mode_evaluate, [
-        lambda p: p.add_argument("--pairs", type=Path, default=DATA / "pairs.csv"),
-        lambda p: p.add_argument("--faults", type=Path, default=DATA / "fault_labels.csv"),
-        lambda p: p.add_argument("--seed", type=int, default=42),
-        lambda p: p.add_argument("--scoring", choices=["max", "two-stage"],
-                                 help="line scoring rule (default: max)"),
+    add("evaluate", "Leave-one-bug-out localization metrics (BugsInPy).",
+        mode_evaluate, [
+            lambda p: p.add_argument("--pairs", type=Path, default=DATA / "pairs.csv"),
+            lambda p: p.add_argument("--faults", type=Path,
+                                     default=DATA / "fault_labels.csv"),
+            lambda p: p.add_argument("--seed", type=int, default=42),
+            lambda p: p.add_argument("--scoring", choices=["max", "two-stage"],
+                                     help="line scoring rule (default: max)"),
+        ])
+    add("evaluate-quixbugs", "Localization metrics on QuixBugs.", mode_evaluate_quixbugs, [
+        lambda p: p.add_argument("--pairs", type=Path,
+                                 default=DATA / "quixbugs" / "pairs.csv"),
+        lambda p: p.add_argument("--faults", type=Path,
+                                 default=DATA / "quixbugs" / "fault_labels.csv"),
     ])
     add("pairs", "Pair-prediction metrics (AUC/AP/Brier).", mode_pairs, [
         lambda p: p.add_argument("--pairs", type=Path, default=DATA / "pairs.csv"),
@@ -192,17 +279,35 @@ def main() -> int:
         lambda p: p.add_argument("--faults", type=Path, default=DATA / "fault_labels.csv"),
         lambda p: p.add_argument("--seed", type=int, default=42),
     ])
+    add("benchmark", "Run the exact wall-clock timing benchmark.", mode_benchmark)
+    add("diffuse", "Run the diffuse-coverage benchmark.", mode_diffuse)
+    add("experiments", "Run Block-1 architecture experiments with bootstrap CIs.",
+        mode_experiments, [
+            lambda p: p.add_argument("--corpus", choices=["bugsinpy", "quixbugs"],
+                                     default="bugsinpy"),
+            lambda p: p.add_argument("--pairs", type=Path),
+            lambda p: p.add_argument("--faults", type=Path),
+            lambda p: p.add_argument("--label"),
+            lambda p: p.add_argument("--bootstrap", type=int, default=2000),
+        ])
     add("compare", "Compare model configurations on leave-one-bug-out.", mode_compare, [
         lambda p: p.add_argument("--pairs", type=Path, default=DATA / "pairs.csv"),
         lambda p: p.add_argument("--seed", type=int, default=42),
     ])
-    localize = add("localize", "Rank lines for a new buggy program with a saved model.",
-                   mode_localize, [
-                       lambda p: p.add_argument("--model", type=Path, default=DEFAULT_MODEL),
-                       lambda p: p.add_argument("--candidates", type=Path, required=True),
-                       lambda p: p.add_argument("--baseline-tests", type=Path, required=True),
-                       lambda p: p.add_argument("--output", type=Path),
-                   ])
+    add("run-all", "Full train -> evaluate -> baselines -> timing pipeline.",
+        mode_run_all, [
+            lambda p: p.add_argument("--rebuild", action="store_true",
+                                     help="rebuild the corpus"),
+            lambda p: p.add_argument("--skip-benchmark", action="store_true",
+                                     help="skip the timing benchmark"),
+        ])
+    add("localize", "Rank lines for a new buggy program with a saved model.",
+        mode_localize, [
+            lambda p: p.add_argument("--model", type=Path, default=DEFAULT_MODEL),
+            lambda p: p.add_argument("--candidates", type=Path, required=True),
+            lambda p: p.add_argument("--baseline-tests", type=Path, required=True),
+            lambda p: p.add_argument("--output", type=Path),
+        ])
     add("demo", "Run the synthetic smoke demo.", mode_demo)
     test = add("test", "Run the project test suite.", mode_test)
     test.add_argument(

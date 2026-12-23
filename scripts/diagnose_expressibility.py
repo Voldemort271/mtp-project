@@ -31,17 +31,6 @@ from scripts.build_bugs import (
     select_tests,
 )
 
-NON_EXPRESSIBLE = [
-    "black-10", "black-11", "black-12", "black-15", "black-16", "black-17",
-    "black-18", "black-20", "black-21", "black-23", "black-4", "black-5",
-    "black-6", "black-7", "black-8", "black-9",
-    "thefuck-1", "thefuck-2", "thefuck-25", "thefuck-26", "thefuck-27",
-    "thefuck-28", "thefuck-29", "thefuck-31", "thefuck-32", "thefuck-6",
-    "thefuck-8",
-    "tqdm-1", "tqdm-4", "tqdm-5", "tqdm-6", "tqdm-8", "tqdm-9",
-]
-
-
 def _diagnose(spec: dict) -> dict:
     project, bug = spec["project"], spec["bug"]
     variant_id = f"{project}-{bug}"
@@ -97,10 +86,33 @@ def _diagnose(spec: dict) -> dict:
     }
 
 
+def _corpus_expressibility() -> tuple[set[str], set[str]]:
+    """Return (expressible variants, all variants) from the built corpus."""
+    from scripts._common import is_expressible
+
+    pairs = pd.read_csv(ROOT / "data" / "pairs.csv")
+    faults = pd.read_csv(ROOT / "data" / "fault_labels.csv")
+    expressible: set[str] = set()
+    all_bugs: set[str] = set()
+    for variant_id, group in faults.groupby("source_version"):
+        variant_id = str(variant_id)
+        all_bugs.add(variant_id)
+        lines = [
+            (str(f), int(line))
+            for f, line in zip(group["file"], group["fault_line"])
+        ]
+        variant = pairs[pairs["source_version"] == variant_id]
+        if is_expressible(variant, lines):
+            expressible.add(variant_id)
+    return expressible, all_bugs
+
+
 def main() -> int:
     from concurrent.futures import ProcessPoolExecutor
 
-    bugs = [s for s in BUGS if f"{s['project']}-{s['bug']}" in NON_EXPRESSIBLE]
+    expressible, all_bugs = _corpus_expressibility()
+    non_expressible = all_bugs - expressible
+    bugs = [s for s in BUGS if f"{s['project']}-{s['bug']}" in non_expressible]
     print(f"Diagnosing {len(bugs)} non-expressible bugs (exhaustive fault-line mutation)...",
           flush=True)
 
@@ -123,7 +135,8 @@ def main() -> int:
     expr = df[df.status == "expressible"]
     print(f"\nTrue expressibility: {len(expr)}/{len(bugs)} of the previously "
           f"non-expressible bugs are expressible under exhaustive fault-line mutation.")
-    print(f"Combined with the original 5, ceiling = {len(expr) + 5}/38 bugs.")
+    print(f"Combined with the {len(expressible)} expressible bugs, ceiling = "
+          f"{len(expressible) + len(expr)}/{len(all_bugs)} bugs.")
     return 0
 
 

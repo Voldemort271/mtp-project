@@ -61,10 +61,55 @@ add insertion operators, and learn a missing-statement predictor. First data
 point from Part 1: `tqdm-3` has a failing test but **no removed code line**
 (pure omission) and was dropped for having no fault line.
 
-### P2.3 — Architecture improvements — *planned*
+### P2.3 — Architecture experiments (Block 1) — *done*
 
-Propagation/observability features (reachability → infection → propagation),
-line-level learning-to-rank, learned SBFL fusion, aggregation/calibration.
+Cheap ranking/prediction experiments on both corpora, overall + expressible
+(bootstrap 95% CIs; n_expr = 10 BugsInPy / 13 QuixBugs). Script:
+`scripts/experiment_block1.py` (plus `experiment_repair_model.py`,
+`experiment_fusion.py`, `experiment_two_stage_features.py`).
+
+**BugsInPy — all MRR / expr MRR**
+
+| Method | all MRR | expr MRR |
+|---|---|---|
+| mean (current) | 0.306 [0.184,0.438] | 0.535 [0.272,0.768] |
+| max aggregation | 0.338 [0.215,0.468] | 0.541 [0.296,0.772] |
+| soft-OR aggregation | 0.318 [0.203,0.443] | 0.591 [0.310,0.831] |
+| top2 aggregation | 0.338 [0.215,0.468] | 0.541 [0.296,0.772] |
+| median aggregation | 0.287 | 0.535 |
+| calibration sigmoid | 0.327 [0.205,0.464] | 0.604 [0.345,0.850] |
+| calibration isotonic | 0.285 | 0.534 |
+| repair C (failtrain+failonly) | 0.302 | 0.641 [0.344,0.902] |
+| repair B (full+failonly) | 0.280 | 0.478 |
+| two-stage (old-13 features) | 0.322 | — |
+| learned SBFL fusion (mean-w0.4) | 0.365 | 0.617 |
+
+**QuixBugs — all MRR / expr MRR**
+
+| Method | all MRR | expr MRR |
+|---|---|---|
+| mean (current) | 0.474 [0.320,0.632] | 0.550 [0.351,0.753] |
+| max aggregation | 0.479 [0.324,0.639] | 0.563 [0.366,0.764] |
+| soft-OR aggregation | 0.478 [0.322,0.637] | 0.572 [0.372,0.763] |
+| top2 aggregation | 0.476 | 0.565 |
+| median aggregation | 0.410 | 0.444 |
+| calibration sigmoid | 0.392 | 0.373 |
+| calibration isotonic | 0.403 | 0.450 |
+| repair C (failtrain+failonly) | 0.376 | 0.455 |
+| repair B (full+failonly) | 0.368 | 0.388 |
+
+**Findings:**
+- **No cheap ranking-layer change is robust across both corpora.** CIs are wide
+  (n_expr = 10 / 13) and several gains **reverse sign**: sigmoid calibration and
+  repair-C help BugsInPy but hurt QuixBugs.
+- The only consistently positive (small) change is **soft-OR aggregation**
+  (BugsInPy expr 0.535→0.591; QuixBugs expr 0.550→0.572).
+- Learned SBFL fusion (best mean-w0.4): BugsInPy 0.365 all / 0.617 expr — below
+  the existing Hybrid (0.407 all), above ML-PMT on expressible.
+- Two-stage old-13: 0.322 all (within CI). New-18 features blocked (the 5 extra
+  features are not produced by `line_aggregates`).
+- **Conclusion:** ranker tweaks are not the lever; prediction error needs new
+  *signal* (C1 propagation/observability). Proceed to Blocks 2–4.
 
 ### P2.4 — Corpus expansion 39 → 49 — *tried, reverted*
 
@@ -91,5 +136,5 @@ Reverted to the 39-bug corpus; expansion checkpoints retained for later reuse.
 | P2.0 | Expressibility-aligned baseline (A1) | done | MBFL-real wins; ML-PMT two-stage > SBFL |
 | P2.1 | Benchmark alignment (Metallaxis/MUSE/Defects4J) | planned | — |
 | P2.2 | Omission faults | planned | — |
-| P2.3 | Architecture (propagation, LTR, fusion) | planned | — |
+| P2.3 | Architecture experiments (Block 1) | **done** | no robust cheap lift; soft-OR best; C1 needed |
 | P2.4 | Corpus expansion 39→49 | tried/reverted | +1 expressible; ML-PMT expr 0.447 |

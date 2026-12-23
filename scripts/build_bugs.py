@@ -751,8 +751,6 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.fresh:
-        import shutil
-
         cache = WORK / "_checkpoints" / _sample_mode()
         if cache.exists():
             shutil.rmtree(cache)

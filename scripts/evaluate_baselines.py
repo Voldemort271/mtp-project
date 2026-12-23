@@ -17,13 +17,12 @@ if str(ROOT) not in sys.path:
 from execution.pytest_runner import coverage_by_test_file, run_pytest
 from ml_pmt import OutcomeChangeModel, predict_and_rank
 from ml_pmt.ranker import line_aggregates
+from scripts._common import is_expressible as _is_expressible
 from scripts.build_bugs import BUGS, BUGS_ROOT, WORK, make_sandbox, select_tests
 from scripts.evaluate_localization import (
     honest_two_stage_ranking,
     rank_metrics,
 )
-from scripts.build_bugs import BUGS, WORK
-from scripts.evaluate_localization import rank_metrics
 
 BUG_SPECS = {f"{spec['project']}-{spec['bug']}": spec for spec in BUGS}
 
@@ -434,30 +433,6 @@ def _coverage_cache(pairs: pd.DataFrame) -> dict[str, dict[int, dict]]:
 def _dstar(a: int, b: int, c: int) -> float:
     denominator = b + c
     return float((a * a) / denominator) if denominator > 0 else float(a) if a else 0.0
-
-
-def _is_expressible(
-    variant: pd.DataFrame, fault_lines: list[tuple]
-) -> bool:
-    """B1b: is a bug's fault line expressible by the mutation engine?
-
-    A bug is expressible if at least one fault line has a mutant whose executed
-    outcome change (outcome_changed=1) lands on a *failing* baseline test —
-    i.e. the mutation framework has any signal to localize this bug.
-    """
-    if not fault_lines:
-        return False
-    failing = set(variant[variant["baseline_test_result"] == "fail"]["test_id"])
-    flipped = variant[
-        (variant["outcome_changed"] == 1) & (variant["test_id"].isin(failing))
-    ]
-    for fpath, line in fault_lines:
-        if (
-            (flipped["file"].astype(str) == fpath)
-            & (flipped["line_number"].astype(int) == int(line))
-        ).any():
-            return True
-    return False
 
 
 def _attach_cost(

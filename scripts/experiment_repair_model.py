@@ -22,6 +22,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from ml_pmt.classifier import OutcomeChangeModel
+from scripts._common import is_expressible
 from scripts.evaluate_localization import rank_metrics
 
 
@@ -60,17 +61,6 @@ def score_and_rank(
     ]
     asc = ([True] if has_file else []) + [False, False, True, True]
     return pd.DataFrame(rows).sort_values(sort_cols, ascending=asc, ignore_index=True)
-
-
-def is_expressible(variant: pd.DataFrame, fault_lines: list[int]) -> bool:
-    failing = set(variant[variant.baseline_test_result == "fail"]["test_id"])
-    flips = variant[
-        (variant.outcome_changed == 1) & (variant.test_id.isin(failing))
-    ]
-    return any(
-        (flips["line_number"].astype(int) == int(line)).any()
-        for line in fault_lines
-    )
 
 
 def main() -> None:

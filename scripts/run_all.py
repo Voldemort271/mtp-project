@@ -52,7 +52,7 @@ def main() -> int:
         )
 
     print("=" * 72)
-    print("ML-PMT full run (38-bug BugsInPy slice)")
+    print("ML-PMT full run (39-bug BugsInPy slice)")
     print("=" * 72)
 
     # Stage 1: corpus

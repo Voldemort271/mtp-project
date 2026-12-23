@@ -28,6 +28,7 @@ if str(ROOT) not in sys.path:
 
 from ml_pmt import OutcomeChangeModel
 from ml_pmt.ranker import line_aggregates
+from scripts._common import is_expressible
 from scripts.build_bugs import prepare_checkout
 from scripts.evaluate_baselines import sbfl_ranking, variant_environment
 from scripts.evaluate_localization import rank_metrics
@@ -151,25 +152,18 @@ def main() -> None:
 
     # expressibility per bug
     expr = {}
-    for variant_id in faults["source_version"].unique():
-        variant_id = str(variant_id)
-        bug = variant_id.removesuffix("-fixed")
-        v = pairs[pairs.source_version == bug]
-        failing = set(v[v.baseline_test_result == "fail"]["test_id"])
-        flips = v[(v.outcome_changed == 1) & (v.test_id.isin(failing))]
+    for variant_id in faults["source_version"].astype(str).unique():
+        v = pairs[pairs.source_version == variant_id]
         group = faults[faults.source_version == variant_id]
-        expr[variant_id] = any(
-            (
-                (flips["file"].astype(str) == str(r.file))
-                & (flips["line_number"].astype(int) == int(r.fault_line))
-            ).any()
-            for r in group.itertuples()
-        )
+        fault_lines = [(str(f), int(line)) for f, line in zip(group.file, group.fault_line)]
+        expr[variant_id] = is_expressible(v, fault_lines)
 
     records = []
-    skipped = [v for v, d in cache.items() if d is None]
-    for variant_id, data in cache.items():
+    skipped = []
+    for variant_id in faults["source_version"].astype(str).unique():
+        data = cache.get(variant_id)
         if data is None:
+            skipped.append(variant_id)
             continue
         for collapse, rule, alpha in variants():
             ranking = fuse(
