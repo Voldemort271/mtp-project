@@ -16,6 +16,7 @@ if str(ROOT) not in sys.path:
 
 from execution.pytest_runner import coverage_by_test_file, run_pytest
 from ml_pmt import OutcomeChangeModel, predict_and_rank
+from ml_pmt.localization import sort_ranking
 from ml_pmt.ranker import line_aggregates
 from scripts._common import is_expressible as _is_expressible
 from scripts.build_bugs import BUGS, BUGS_ROOT, WORK, make_sandbox, select_tests
@@ -89,13 +90,7 @@ def metallaxis_ranking(pairs: pd.DataFrame, variant_id: str) -> pd.DataFrame:
         if has_file:
             row["file"] = file
         rows.append(row)
-    sort_cols = (["file"] if has_file else []) + [
-        "suspiciousness", "f_killed", "p_killed", "line_number"
-    ]
-    ascending = ([True] if has_file else []) + [False, False, True, True]
-    return pd.DataFrame(rows).sort_values(
-        sort_cols, ascending=ascending, ignore_index=True
-    )
+    return sort_ranking(pd.DataFrame(rows))
 
 
 def muse_ranking(pairs: pd.DataFrame, variant_id: str) -> pd.DataFrame:
@@ -138,9 +133,7 @@ def muse_ranking(pairs: pd.DataFrame, variant_id: str) -> pd.DataFrame:
     merged = scores.merge(meta, on="mutant_id", how="left")
     group_cols = (["file"] if has_file else []) + ["line_number"]
     ranking = merged.groupby(group_cols, as_index=False)["suspiciousness"].mean()
-    sort_cols = (["file"] if has_file else []) + ["suspiciousness", "line_number"]
-    ascending = ([True] if has_file else []) + [False, True]
-    return ranking.sort_values(sort_cols, ascending=ascending, ignore_index=True)
+    return sort_ranking(ranking)
 
 
 def sbfl_ranking(
@@ -201,11 +194,7 @@ def sbfl_ranking(
         ranking = frame.loc[:, ["file", "line_number", column]].rename(
             columns={column: "suspiciousness"}
         )
-        rankings[method] = ranking.sort_values(
-            ["suspiciousness", "line_number"],
-            ascending=[False, True],
-            ignore_index=True,
-        )
+        rankings[method] = sort_ranking(ranking)
     rankings["_spectrum"] = frame
     return rankings
 
@@ -280,10 +269,11 @@ def hybrid_ranking(
     spectrum["hybrid"] = np.maximum(
         _normalize(spectrum["ochiai"]), _normalize(spectrum["mut_score"])
     )
-    return spectrum.loc[:, ["line_number", "hybrid"]].rename(
-        columns={"hybrid": "suspiciousness"}
-    ).sort_values(
-        ["suspiciousness", "line_number"], ascending=[False, True], ignore_index=True
+    columns = (["file"] if "file" in spectrum.columns else []) + [
+        "line_number", "hybrid"
+    ]
+    return sort_ranking(
+        spectrum.loc[:, columns].rename(columns={"hybrid": "suspiciousness"})
     )
 
 

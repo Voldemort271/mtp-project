@@ -23,8 +23,8 @@ This repository is now organised in two parts.
 ## Where Part 1 left off (carried baseline)
 
 - **BugsInPy** — 39 bugs, 263 mutable fault lines, **10/39 expressible (26%)**.
-  SBFL strongest overall (MRR **0.452–0.454**); ML-PMT 0.306; MBFL-real 0.314.
-- **BugsInPy expressible** (10) — MBFL-real **0.785**; ML-PMT two-stage 0.654 >
+  SBFL strongest overall (MRR **0.452–0.454**); ML-PMT 0.305; MBFL-real 0.274; MUSE 0.254.
+- **BugsInPy expressible** (10) — MBFL-real **0.785**; MUSE 0.705; ML-PMT two-stage 0.654 >
   SBFL 0.617.
 - **QuixBugs** — 20 bugs, **13/20 expressible (65%)**; MBFL-real **0.585**,
   ML-PMT 0.353–0.443 (build-sensitive).

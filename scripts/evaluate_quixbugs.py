@@ -31,6 +31,7 @@ from scripts.build_quixbugs import (
 from scripts.evaluate_baselines import metallaxis_ranking, muse_ranking, predict_ranking
 from scripts.evaluate_localization import rank_metrics
 from ml_pmt import OutcomeChangeModel
+from ml_pmt.localization import sort_ranking
 from ml_pmt.ranker import line_aggregates
 
 
@@ -126,9 +127,7 @@ def main() -> int:
         }
         rankings["Hybrid"] = _hybrid(pairs, variant_id, spectrum, baseline)
         for method, ranking in rankings.items():
-            ranking = ranking.sort_values(
-                ["suspiciousness", "line_number"], ascending=[False, True],
-                ignore_index=True)
+            ranking = sort_ranking(ranking)
             m = rank_metrics(ranking, fault_lines)
             m["method"] = method
             m["source_version"] = variant_id

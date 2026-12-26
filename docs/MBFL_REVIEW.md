@@ -138,7 +138,7 @@ by mean probability while MBFL-real uses max.
 | Cost | MUSE 14,557 mutant runs/version; Python MBFL **15,774 s/bug** avg (Rezaalipour), Java ~4,800 s/bug; 313 BugsInPy ≈ 5 CPU-months | 39-bug BugsInPy build ≈ **7–8 h @4 workers** (236,013 pairs), QuixBugs ≈ 6 min; ML-PMT inference cheap |
 | Scale | Siemens 131, SIR 40, Defects4J 395/854/438/203/144/337, BugsInPy 135 | BugsInPy **39** (3 projects) + QuixBugs **20** |
 
-**Gaps (updated after P2.5):** MUSE baseline added (`muse_ranking`; see RESULTS_HISTORY P2.5); the kill oracle is pass/fail-only; predicted aggregation is mean-prob; MBFL baselines are file-first sorted while ML-PMT is global (ordering inconsistency to fix before the port).
+**Gaps (updated after P2.5):** MUSE baseline added (`muse_ranking`; see RESULTS_HISTORY P2.5); the kill oracle is pass/fail-only; predicted aggregation is mean-prob; rank ordering unified in P2.6 (`sort_ranking`; MBFL-real all-bugs 0.274, expressible unchanged).
 
 ---
 

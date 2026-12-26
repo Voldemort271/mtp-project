@@ -13,6 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from ml_pmt import OutcomeChangeModel, predict_and_rank
+from ml_pmt.localization import sort_ranking
 from ml_pmt.ranker import (
     LINE_FEATURE_COLUMNS,
     TwoStageRanker,
@@ -69,11 +70,7 @@ def apply_full_universe_floor(
         if "file" in merged.columns
         else ["line_number", "suspiciousness"]
     )
-    return merged.loc[:, out_cols].sort_values(
-        ["suspiciousness", "line_number"],
-        ascending=[False, True],
-        ignore_index=True,
-    )
+    return sort_ranking(merged.loc[:, out_cols])
 
 
 def _file_matches(rank_file, fault_file) -> bool:
@@ -254,9 +251,7 @@ def honest_two_stage_ranking(
         if "file" in held_features.columns
         else ["line_number", "suspiciousness"]
     )
-    return held_features.loc[:, out_cols].sort_values(
-        ["suspiciousness", "line_number"], ascending=[False, True], ignore_index=True
-    )
+    return sort_ranking(held_features.loc[:, out_cols])
 
 
 def evaluate_corpus(

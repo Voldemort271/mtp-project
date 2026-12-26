@@ -22,6 +22,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from ml_pmt.classifier import OutcomeChangeModel
+from ml_pmt.localization import sort_ranking
 from scripts._common import is_expressible
 from scripts.evaluate_localization import rank_metrics
 
@@ -56,11 +57,7 @@ def score_and_rank(
         if has_file:
             row["file"] = file
         rows.append(row)
-    sort_cols = (["file"] if has_file else []) + [
-        "suspiciousness", "f_killed", "p_killed", "line_number"
-    ]
-    asc = ([True] if has_file else []) + [False, False, True, True]
-    return pd.DataFrame(rows).sort_values(sort_cols, ascending=asc, ignore_index=True)
+    return sort_ranking(pd.DataFrame(rows))
 
 
 def main() -> None:

@@ -27,6 +27,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from ml_pmt import OutcomeChangeModel
+from ml_pmt.localization import sort_ranking
 from ml_pmt.ranker import line_aggregates
 from scripts._common import is_expressible
 from scripts.build_bugs import prepare_checkout
@@ -107,11 +108,10 @@ def fuse(spec, collapse, rule, alpha=None, diffusion=0.0):
         score = m
     else:
         raise ValueError(rule)
-    out = spec[["line_number"]].copy()
+    columns = (["file"] if "file" in spec.columns else []) + ["line_number"]
+    out = spec[columns].copy()
     out["suspiciousness"] = np.asarray(score, dtype=float)
-    return out.sort_values(
-        ["suspiciousness", "line_number"], ascending=[False, True], ignore_index=True
-    )
+    return sort_ranking(out)
 
 
 def variants():

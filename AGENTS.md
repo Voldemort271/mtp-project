@@ -49,7 +49,8 @@
   `bootstrap_ci`, `load_labeled_pairs`, `PROJECT_ROOT`); don't re-implement.
 - Register new user-facing scripts in `scripts/mlpmt.py` (single entry point).
 - After refactors, re-run tests and re-verify key numbers:
-  `evaluate` MRR 0.306, `evaluate-quixbugs`, pairs AUC 0.828 / AP 0.474.
+  `evaluate` MRR 0.305, `evaluate-quixbugs`, pairs AUC 0.828 / AP 0.474;
+  BugsInPy baselines SBFL 0.452–0.454, MBFL-real (Metallaxis) 0.274, MUSE 0.254.
 - Sampling knobs: `MLPMT_SAMPLE_MODE` (`stratified_floor` default, `uniform`,
   `coverage_floor`); `MLPMT_OPERATOR_WEIGHTS` (e.g. `SCP:3,ROOR:3`; weight 0
   drops an operator).

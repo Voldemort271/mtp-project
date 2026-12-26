@@ -8,6 +8,22 @@ import numpy as np
 import pandas as pd
 
 
+def sort_ranking(ranking: pd.DataFrame) -> pd.DataFrame:
+    """Canonical global ranking order: suspiciousness desc, line asc, file asc."""
+    columns, ascending = [], []
+    for column, direction in (
+        ("suspiciousness", False),
+        ("line_number", True),
+        ("file", True),
+    ):
+        if column in ranking.columns:
+            columns.append(column)
+            ascending.append(direction)
+    if not columns:
+        return ranking
+    return ranking.sort_values(columns, ascending=ascending, ignore_index=True)
+
+
 def rank_suspicious_lines(
     pair_predictions: pd.DataFrame,
     baseline_test_results: Mapping[str, str],
@@ -125,14 +141,7 @@ def rank_suspicious_lines(
             row["file"] = file
         rows.append(row)
 
-    sort_cols = (["file"] if has_file else []) + [
-        "suspiciousness", "f_killed", "p_killed", "line_number"
-    ]
-    asc = [True] if has_file else []
-    asc += [False, False, True, True]
-    ranked = pd.DataFrame(rows).sort_values(
-        sort_cols, ascending=asc, ignore_index=True
-    )
+    ranked = sort_ranking(pd.DataFrame(rows))
     if universe:
         # B1a fallback: merge in non-mutant covered lines. Kept consistent with
         # ``apply_full_universe_floor``: each signal min-max normalized, then
@@ -148,11 +157,7 @@ def rank_suspicious_lines(
             ranked[["line_number", "suspiciousness"]], on="line_number", how="outer"
         )
         merged["suspiciousness"] = merged[["ochiai", "suspiciousness"]].max(axis=1)
-        return merged.loc[:, ["line_number", "suspiciousness"]].sort_values(
-            ["suspiciousness", "line_number"],
-            ascending=[False, True],
-            ignore_index=True,
-        )
+        return sort_ranking(merged.loc[:, ["line_number", "suspiciousness"]])
     return ranked
 
 

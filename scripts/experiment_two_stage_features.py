@@ -21,6 +21,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from ml_pmt import OutcomeChangeModel
+from ml_pmt.localization import sort_ranking
 from ml_pmt.ranker import (
     EXTENDED_LINE_FEATURE_COLUMNS,
     LINE_FEATURE_COLUMNS,
@@ -99,10 +100,7 @@ def main() -> int:
             proba = rf.predict_proba(held[cols])
             held = held.copy()
             held["suspiciousness"] = proba[:, 1] if proba.shape[1] > 1 else proba[:, 0]
-            ranked = held.sort_values(
-                ["suspiciousness", "line_number"], ascending=[False, True],
-                ignore_index=True,
-            )
+            ranked = sort_ranking(held)
             m = rank_metrics(ranked, faults_by_vid[vid])
             m["expressible"] = expr[vid]
             m["source_version"] = vid

@@ -21,11 +21,15 @@ at least one first-order mutant on a fault line that flips a failing test.
 | SBFL-ochiai | 0.359 | 0.513 | 0.452 |
 | Hybrid | 0.282 | 0.513 | 0.407 |
 | ML-PMT (two-stage) | 0.256 | 0.385 | 0.339 |
-| MBFL-real | 0.256 | 0.359 | 0.314 |
-| ML-PMT (predicted) | 0.231 | 0.333 | 0.306 |
+| MBFL-real (Metallaxis) | 0.21 | 0.36 | 0.274 |
+| MBFL-real (MUSE) | 0.18 | 0.36 | 0.254 |
+| ML-PMT (predicted) | 0.231 | 0.333 | 0.305 |
 
-**BugsInPy expressible** (10): MBFL-real 0.785 · ML-PMT two-stage 0.654 ·
+**BugsInPy expressible** (10): MBFL-real 0.785 · MUSE 0.705 · ML-PMT two-stage 0.654 ·
 SBFL-ochiai 0.617 · SBFL-tarantula 0.600 · Hybrid 0.569 · ML-PMT 0.535.
+
+> Corrected for the global rank-order fix (P2.6); the Part-1 archive reports
+> MBFL-real 0.314 under the old file-first ordering (expressible unaffected).
 
 **QuixBugs** — 20 bugs · 13/20 expressible (65%); **QuixBugs expressible** (13):
 MBFL-real 0.756 · Hybrid 0.603 · ML-PMT 0.550 · SBFL-ochiai 0.533 ·
@@ -174,9 +178,9 @@ line = mean over mutants. Wired into `evaluate_baselines.py` and
 
 | BugsInPy (39; 10 expr) | all MRR | top1 | expr MRR | expr top1 |
 |---|---|---|---|---|
-| Metallaxis (MBFL-real) | 0.314 | 0.26 | 0.785 | 0.70 |
+| Metallaxis (MBFL-real) | 0.274 | 0.21 | 0.785 | 0.70 |
 | **MUSE** | 0.254 | 0.18 | 0.705 | 0.60 |
-| ML-PMT (predicted) | 0.306 | 0.23 | 0.535 | 0.40 |
+| ML-PMT (predicted) | 0.305 | 0.23 | 0.535 | 0.40 |
 
 | QuixBugs (20; 13 expr) | all MRR | top1 | expr MRR | expr top1 |
 |---|---|---|---|---|
@@ -189,8 +193,8 @@ Hybrid 0.486 · SBFL-ochiai 0.449 · ML-PMT 0.443 · Tarantula 0.408.)
 BugsInPy: Metallaxis > MUSE (stricter kill); QuixBugs: MUSE slightly ahead
 (CIs overlap). **Ordering caveat found:** MBFL baselines sort `(file,
 suspiciousness)` while ML-PMT ranks globally → multi-file ranks differ
-(Metallaxis all-bugs **0.314 file-first vs 0.274 global**; expressible
-unaffected 0.785). Fix ordering before the port.
+(Metallaxis all-bugs 0.314 file-first vs 0.274 global; expressible
+unaffected 0.785). Fixed in P2.6; table shows post-fix values.
 
 **New-18 two-stage features** (implemented in `line_aggregates`:
 `var_failing_prob`, `median_failing_prob`, `p90_failing_prob`,
@@ -208,6 +212,33 @@ Small, non-robust: BugsInPy +0.016 all / +0.024 expr; QuixBugs −0.007 all /
 +0.057 expr; CIs overlap → keep default 13-feature `TwoStageRanker` (extended
 features available for later).
 
+### P2.6 — Rank-order consistency fix — *done*
+
+All ranking producers now use one canonical order (`ml_pmt.localization.sort_ranking`:
+suspiciousness desc → line_number asc → file asc): `rank_suspicious_lines`,
+`TwoStageRanker`, `evaluate_baselines` (metallaxis/muse/sbfl/hybrid; hybrid also
+keeps its `file` column now), `evaluate_localization`, `evaluate_quixbugs`, and
+the experiment scripts (`aggregation`, `calibration_eval`, `repair_model`,
+`fusion`, `two_stage_features`). Previously MBFL/MUSE/ML-PMT sorted file-first
+and Hybrid dropped `file` (line-only matching).
+
+**Corrected BugsInPy numbers (all 39 / expressible 10):**
+
+| Method | all MRR | top1 | expr MRR |
+|---|---|---|---|
+| SBFL-tarantula | 0.454 | 0.33 | 0.600 |
+| SBFL-ochiai | 0.452 | 0.36 | 0.617 |
+| Hybrid | 0.407 | 0.28 | 0.569 |
+| ML-PMT (predicted) | 0.305 | 0.23 | 0.535 |
+| MBFL-real (Metallaxis) | 0.274 | 0.21 | 0.785 |
+| MBFL-real (MUSE) | 0.254 | 0.18 | 0.705 |
+
+Expressible subset unchanged for MBFL/ML-PMT; SBFL/Hybrid unchanged. QuixBugs
+unchanged (single-file). Part-1 archive's MBFL-real 0.314 was the file-first
+ordering (superseded). Two-stage (0.339) / full-univ two-stage (0.303) not
+re-run (nested LOO ≈ 25 min; tie-break only). P2.3/P2.5 tables were computed
+before this fix (relative conclusions unchanged); P2.5 baseline rows updated.
+
 ---
 
 ## Status board
@@ -220,3 +251,4 @@ features available for later).
 | P2.3 | Architecture experiments (Block 1) | **done** | no robust cheap lift; soft-OR best; C1 needed |
 | P2.4 | Corpus expansion 39→49 | tried/reverted | +1 expressible; ML-PMT expr 0.447 |
 | P2.5 | Config lock-in: MUSE baseline + new-18 features | **done** | MUSE added (BugsInPy 0.254/0.705, QuixBugs 0.599/0.769 expr); new-18 small/NS; ordering inconsistency found |
+| P2.6 | Rank-order consistency fix | **done** | canonical global sort; MBFL-real 0.274 (was 0.314), ML-PMT 0.305; expressible unchanged |

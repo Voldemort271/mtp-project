@@ -16,6 +16,7 @@ import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 
 from .classifier import OutcomeChangeModel
+from .localization import sort_ranking
 
 LINE_FEATURE_COLUMNS = [
     "f_killed",
@@ -298,8 +299,4 @@ class TwoStageRanker:
         out_cols = ["file", "line_number", "suspiciousness"] if "file" in features.columns else [
             "line_number", "suspiciousness"
         ]
-        return features.loc[:, out_cols].sort_values(
-            ["suspiciousness", "line_number"],
-            ascending=[False, True],
-            ignore_index=True,
-        )
+        return sort_ranking(features.loc[:, out_cols])

@@ -17,6 +17,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from ml_pmt import OutcomeChangeModel
+from ml_pmt.localization import sort_ranking
 from scripts.evaluate_localization import rank_metrics
 
 MODES = [None, "sigmoid", "isotonic"]
@@ -59,9 +60,7 @@ def _rank_lines(preds: pd.DataFrame, baseline: dict) -> pd.DataFrame:
             row["file"] = str(key[0])
         rows.append(row)
     out = pd.DataFrame(rows)
-    sort_cols = (["file"] if has_file else []) + ["suspiciousness", "line_number"]
-    asc = ([True] if has_file else []) + [False, True]
-    return out.sort_values(sort_cols, ascending=asc, ignore_index=True)
+    return sort_ranking(out)
 
 
 def main() -> int:
