@@ -13,6 +13,8 @@ Usage:
     python scripts/mlpmt.py benchmark          # exact wall-clock timing
     python scripts/mlpmt.py diffuse            # diffuse-coverage benchmark
     python scripts/mlpmt.py experiments        # aggregation/calibration/repair
+    python scripts/mlpmt.py omission           # mine/classify omission faults
+    python scripts/mlpmt.py d4j-estimate       # Defects4J expressibility estimate
     python scripts/mlpmt.py compare            # compare model configurations
     python scripts/mlpmt.py run-all            # train -> evaluate -> baselines -> timing
     python scripts/mlpmt.py localize ...       # rank lines for a new buggy program
@@ -194,6 +196,26 @@ def mode_experiments(args) -> int:
     )
 
 
+def mode_omission(args) -> int:
+    command = []
+    if args.projects:
+        command += ["--projects", args.projects]
+    if args.out:
+        command += ["--out", str(args.out)]
+    if args.no_quixbugs:
+        command.append("--no-quixbugs")
+    return _run("mine_omission_faults.py", *command)
+
+
+def mode_d4j_estimate(args) -> int:
+    command = ["--d4j-root", str(args.d4j_root)]
+    if args.out:
+        command += ["--out", str(args.out)]
+    if args.projects:
+        command += ["--projects", args.projects]
+    return _run("estimate_defects4j_expressibility.py", *command)
+
+
 def mode_localize(args) -> int:
     return _run(
         "localize.py",
@@ -289,6 +311,21 @@ def main() -> int:
             lambda p: p.add_argument("--faults", type=Path),
             lambda p: p.add_argument("--label"),
             lambda p: p.add_argument("--bootstrap", type=int, default=2000),
+        ])
+    add("omission", "Mine and classify omission faults (BugsInPy + QuixBugs).",
+        mode_omission, [
+            lambda p: p.add_argument("--projects", default="tqdm,thefuck,black",
+                                     help="comma-separated BugsInPy projects"),
+            lambda p: p.add_argument("--out", type=Path),
+            lambda p: p.add_argument("--no-quixbugs", action="store_true"),
+        ])
+    add("d4j-estimate", "Estimate first-order expressibility of Defects4J fixes.",
+        mode_d4j_estimate, [
+            lambda p: p.add_argument(
+                "--d4j-root", type=Path,
+                default=PROJECT_ROOT / "benchmarks" / "work" / "_defects4j_framework"),
+            lambda p: p.add_argument("--out", type=Path),
+            lambda p: p.add_argument("--projects", default=""),
         ])
     add("compare", "Compare model configurations on leave-one-bug-out.", mode_compare, [
         lambda p: p.add_argument("--pairs", type=Path, default=DATA / "pairs.csv"),

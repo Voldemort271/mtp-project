@@ -98,6 +98,51 @@ def metallaxis_ranking(pairs: pd.DataFrame, variant_id: str) -> pd.DataFrame:
     )
 
 
+def muse_ranking(pairs: pd.DataFrame, variant_id: str) -> pd.DataFrame:
+    """Rank lines with MUSE's strict fail->pass / pass->fail mutant score.
+
+    ``Muse_T(m) = (F^k(m) - P^k(m) * sum(F^k)/sum(P^k)) / |F|`` where ``F^k``
+    is the number of failing tests that pass on ``m`` and ``P^k`` the number
+    of passing tests that fail on ``m``. Line score = mean over its mutants.
+    """
+    variant = pairs[pairs["source_version"] == variant_id]
+    baseline = dict(
+        zip(variant["test_id"], variant["baseline_test_result"], strict=True)
+    )
+    total_failing = sum(1 for result in baseline.values() if result == "fail")
+    has_file = "file" in variant.columns
+
+    changed = variant[variant["outcome_changed"] == 1]
+    fk = (
+        changed[changed["baseline_test_result"] == "fail"]
+        .groupby("mutant_id")["test_id"].nunique()
+    )
+    pk = (
+        changed[changed["baseline_test_result"] == "pass"]
+        .groupby("mutant_id")["test_id"].nunique()
+    )
+    mutants = variant["mutant_id"].drop_duplicates().tolist()
+    fk = fk.reindex(mutants, fill_value=0)
+    pk = pk.reindex(mutants, fill_value=0)
+    sum_fk, sum_pk = int(fk.sum()), int(pk.sum())
+    ratio = (sum_fk / sum_pk) if sum_pk else 0.0
+    divisor = total_failing if total_failing else 1
+    scores = pd.DataFrame(
+        {
+            "mutant_id": mutants,
+            "suspiciousness": (fk.to_numpy() - pk.to_numpy() * ratio) / divisor,
+        }
+    )
+    meta_cols = ["mutant_id", "line_number"] + (["file"] if has_file else [])
+    meta = variant[meta_cols].drop_duplicates("mutant_id")
+    merged = scores.merge(meta, on="mutant_id", how="left")
+    group_cols = (["file"] if has_file else []) + ["line_number"]
+    ranking = merged.groupby(group_cols, as_index=False)["suspiciousness"].mean()
+    sort_cols = (["file"] if has_file else []) + ["suspiciousness", "line_number"]
+    ascending = ([True] if has_file else []) + [False, True]
+    return ranking.sort_values(sort_cols, ascending=ascending, ignore_index=True)
+
+
 def sbfl_ranking(
     checkout: Path,
     python: Path,
@@ -301,6 +346,7 @@ def main() -> int:
                 pairs, faults, variant_id, args.seed
             ),
             "MBFL-real (Metallaxis)": metallaxis_ranking(pairs, variant_id),
+            "MBFL-real (MUSE)": muse_ranking(pairs, variant_id),
         }
         # Learned full-universe two-stage (B1a): the RF is trained on non-mutant
         # rows too, using the coverage cache, so it learns to rank them directly.
@@ -372,7 +418,7 @@ def main() -> int:
     ).reindex(
         ["Hybrid (SBFL+pred)", "ML-PMT (predicted)", "ML-PMT (two-stage)",
          "ML-PMT full-univ (2stg-learned)",
-         "MBFL-real (Metallaxis)", "SBFL-ochiai", "SBFL-tarantula"]
+         "MBFL-real (Metallaxis)", "MBFL-real (MUSE)", "SBFL-ochiai", "SBFL-tarantula"]
     ).round(3)
     print(agg.to_string())
     print()
@@ -392,7 +438,7 @@ def main() -> int:
         ).reindex(
             ["Hybrid (SBFL+pred)", "ML-PMT (predicted)", "ML-PMT (two-stage)",
              "ML-PMT full-univ (2stg-learned)",
-             "MBFL-real (Metallaxis)", "SBFL-ochiai", "SBFL-tarantula"]
+             "MBFL-real (Metallaxis)", "MBFL-real (MUSE)", "SBFL-ochiai", "SBFL-tarantula"]
         ).round(3)
         print(agg_expr.to_string())
     else:

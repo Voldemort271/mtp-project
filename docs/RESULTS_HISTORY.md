@@ -48,18 +48,56 @@ wins on both benchmarks**, and ML-PMT's best variant beats SBFL:
 Interpretation: benchmark alignment is what unlocks the method; the residual gap
 to MBFL-real is **prediction error**, not the signal.
 
-### P2.1 — Benchmark alignment (Metallaxis / MUSE / Defects4J) — *planned*
+### P2.1 — Benchmark de-risk: Defects4J spec + expressibility (Block 3) — *A0 done; port planned*
 
-Port the pipeline to the target language(s) and reproduce the Metallaxis/MUSE
-subjects (and/or Defects4J), then compare SBFL vs Metallaxis vs MUSE vs ML-PMT on
-the same faults and metric, plus execution cost. See [`CHANGELOG.md`](CHANGELOG.md).
+Spec: [`DEFECTS4J_REPLICATION_SPEC.md`](DEFECTS4J_REPLICATION_SPEC.md) —
+protocols for MUSE (5 SIR C programs, 14 faulty versions; Proteum; mean score;
+statements examined / EXAM / LIL), Metallaxis (Siemens 131 faults + 40 larger
+SIR; max score; cumulative score; mutant-faults), and Defects4J v2.0.0
+(854 active bugs / 17 projects; src+test patches; JUnit; JDK 8/11; Major/PIT).
 
-### P2.2 — Omission faults — *planned*
+**Defects4J metadata estimate** (`mlpmt.py d4j-estimate`;
+`artifacts/defects4j_expressibility.csv`):
+- shape: structural 478 · **local_edit 359 (42%)** · pure_add 17
+- classification: net_removal 575 · balanced 201 · net_insertion 61 · pure_add 17
+- a removed code line carries a mutable token in **834/854 (98%)**;
+  categories: call 780 · operator 588 · literal 566 · guard 559 · assignment 449
+- literature anchors: coupling **80.7%** (Pitest+Major, ICSTW'22), strongly
+  coupled **51.0%** (2023), both MBFL assertions **30.9%** (2025), ~10%
+  non-mutatable statements (2016/17).
 
-Define/mine omission faults (fix only adds code), rank insertion points/gaps,
-add insertion operators, and learn a missing-statement predictor. First data
-point from Part 1: `tqdm-3` has a failing test but **no removed code line**
-(pure omission) and was dropped for having no fault line.
+**Decision:** Defects4J is plausibly **~40–80% first-order expressible** (vs
+BugsInPy-Python **26%**) → the Java port is justified, gated on a 1–2 bug Java
+spike (checkout → compile → mutants → JUnit → coverage). No heavy Java build
+on the laptop.
+
+### P2.2 — Omission-fault mining (Block 2) — *done*
+
+Script: `scripts/mine_omission_faults.py` (`mlpmt.py omission`). Diffs each
+bug's buggy vs fixed source (code lines only; comments/strings ignored), types
+added code via the fixed file's AST, and records insertion-point gaps (buggy
+line before which code is inserted). Output: `artifacts/omission_faults.csv`
+(82 rows: 62 BugsInPy + 20 QuixBugs).
+
+**BugsInPy** (62 analysed; 2 skipped — missing checkouts `thefuck-18`,
+`black-14`):
+- classification: net_insertion 31 · balanced 21 · net_removal 7 · pure_add 2
+  (`tqdm-3`, `black-19`) · no_code_change 1.
+- **omission-like (pure_add or net_insertion): 33/62**; omission kinds:
+  guard 19 · function 8 · control 3 · return 2 · call 1.
+- in the 39-bug corpus: **20 omission-like, 5 expressible** (`tqdm-4`,
+  `thefuck-13`, `thefuck-26`, `thefuck-30`, `black-13`); 13 omission-like bugs
+  are outside the corpus; 41 insertion gaps across 16 bugs.
+
+**QuixBugs** (20 bugs): balanced 17 · pure_add 2 (`rpn_eval`,
+`shunting_yard`) · net_insertion 1 (`max_sublist_sum`); **3/20 omission-like**,
+all in corpus, **1 expressible** (`max_sublist_sum`); 2 insertion gaps.
+
+**Takeaway:** omission-like fixes are common (33/62 BugsInPy) but mostly
+**non-expressible** by the current first-order operators (5/20 in-corpus
+omission-like are expressible). Pure omissions (`tqdm-3`, `black-19`) have no
+fault line at all. Next (B1–B3): gap ranking, insertion operators, omission
+predictor.
 
 ### P2.3 — Architecture experiments (Block 1) — *done*
 
@@ -127,6 +165,49 @@ for the predictor, so ML-PMT's expressible score *dropped*. Conclusion: expandin
 within the same projects does not raise the score; the bottleneck is prediction.
 Reverted to the 39-bug corpus; expansion checkpoints retained for later reuse.
 
+### P2.5 — Config lock-in: MUSE baseline + new-18 two-stage features — *done*
+
+**MUSE baseline added** (`muse_ranking` in `scripts/evaluate_baselines.py`):
+`Muse_T(m) = (F^k - P^k·ΣF/ΣP)/|F|` (`F^k` = fail→pass, `P^k` = pass→fail),
+line = mean over mutants. Wired into `evaluate_baselines.py` and
+`evaluate_quixbugs.py`; tests added.
+
+| BugsInPy (39; 10 expr) | all MRR | top1 | expr MRR | expr top1 |
+|---|---|---|---|---|
+| Metallaxis (MBFL-real) | 0.314 | 0.26 | 0.785 | 0.70 |
+| **MUSE** | 0.254 | 0.18 | 0.705 | 0.60 |
+| ML-PMT (predicted) | 0.306 | 0.23 | 0.535 | 0.40 |
+
+| QuixBugs (20; 13 expr) | all MRR | top1 | expr MRR | expr top1 |
+|---|---|---|---|---|
+| Metallaxis | 0.553 | 0.35 | 0.756 | 0.54 |
+| **MUSE** | 0.566 | 0.40 | 0.769 | 0.62 |
+| ML-PMT | 0.474 | 0.30 | 0.550 | 0.38 |
+
+(`evaluate_quixbugs.py` 18-coverage aggregate: MUSE 0.599 · MBFL-real 0.585 ·
+Hybrid 0.486 · SBFL-ochiai 0.449 · ML-PMT 0.443 · Tarantula 0.408.)
+BugsInPy: Metallaxis > MUSE (stricter kill); QuixBugs: MUSE slightly ahead
+(CIs overlap). **Ordering caveat found:** MBFL baselines sort `(file,
+suspiciousness)` while ML-PMT ranks globally → multi-file ranks differ
+(Metallaxis all-bugs **0.314 file-first vs 0.274 global**; expressible
+unaffected 0.785). Fix ordering before the port.
+
+**New-18 two-stage features** (implemented in `line_aggregates`:
+`var_failing_prob`, `median_failing_prob`, `p90_failing_prob`,
+`mean_passing_prob`, `n_operator_types`; `EXTENDED_LINE_FEATURE_COLUMNS`):
+LOO two-stage ranker, all / expressible MRR (95% CI):
+
+| Corpus | Features | all MRR | expr MRR |
+|---|---|---|---|
+| BugsInPy | old 13 | 0.322 [0.205,0.455] | 0.615 [0.372,0.850] |
+| BugsInPy | **new 18** | 0.338 [0.224,0.469] | 0.639 [0.406,0.867] |
+| QuixBugs | old 13 | 0.467 [0.318,0.626] | 0.555 [0.365,0.765] |
+| QuixBugs | **new 18** | 0.460 [0.307,0.609] | 0.612 [0.413,0.821] |
+
+Small, non-robust: BugsInPy +0.016 all / +0.024 expr; QuixBugs −0.007 all /
++0.057 expr; CIs overlap → keep default 13-feature `TwoStageRanker` (extended
+features available for later).
+
 ---
 
 ## Status board
@@ -134,7 +215,8 @@ Reverted to the 39-bug corpus; expansion checkpoints retained for later reuse.
 | ID | Experiment | Status | Result |
 |---|---|---|---|
 | P2.0 | Expressibility-aligned baseline (A1) | done | MBFL-real wins; ML-PMT two-stage > SBFL |
-| P2.1 | Benchmark alignment (Metallaxis/MUSE/Defects4J) | planned | — |
-| P2.2 | Omission faults | planned | — |
+| P2.1 | Defects4J de-risk (Block 3) | **A0 done** | 42% local-edit / 98% mutable token / lit. 31–81% expressible; port justified, spike next |
+| P2.2 | Omission-fault mining (Block 2) | **done** | 33/62 omission-like; 5/20 in-corpus expressible; 2 pure omissions |
 | P2.3 | Architecture experiments (Block 1) | **done** | no robust cheap lift; soft-OR best; C1 needed |
 | P2.4 | Corpus expansion 39→49 | tried/reverted | +1 expressible; ML-PMT expr 0.447 |
+| P2.5 | Config lock-in: MUSE baseline + new-18 features | **done** | MUSE added (BugsInPy 0.254/0.705, QuixBugs 0.599/0.769 expr); new-18 small/NS; ordering inconsistency found |

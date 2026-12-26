@@ -8,9 +8,10 @@ import pytest
 from execution.runner import baseline_results, mutant_results
 from features.extractor import node_metadata
 from mutation_engine.generator import candidate_lines, generate_mutants
+from ml_pmt.ranker import EXTENDED_LINE_FEATURE_COLUMNS, line_aggregates
 from scripts.build_bugs import fault_lines
 from scripts.build_corpus import build_corpus
-from scripts.evaluate_baselines import metallaxis_ranking
+from scripts.evaluate_baselines import metallaxis_ranking, muse_ranking
 from scripts.evaluate_localization import rank_metrics
 from target_model import test_cases
 
@@ -405,6 +406,56 @@ def test_metallaxis_ranking_uses_real_flips():
     assert ranking.iloc[0]["line_number"] == 12
     assert ranking.iloc[0]["f_killed"] == 1.0
     assert ranking.iloc[0]["p_killed"] == 0.0
+
+
+def test_muse_ranking_distinguishes_fail_to_pass_from_pass_to_fail():
+    pairs = pd.DataFrame(
+        [
+            # Line 12: mutant repairs failing test T1 (fail -> pass).
+            ("v", "m1", 12, "T1", "fail", 1),
+            ("v", "m1", 12, "T2", "pass", 0),
+            # Line 40: mutant only breaks a passing test (pass -> fail).
+            ("v", "m2", 40, "T1", "fail", 0),
+            ("v", "m2", 40, "T2", "pass", 1),
+        ],
+        columns=[
+            "source_version",
+            "mutant_id",
+            "line_number",
+            "test_id",
+            "baseline_test_result",
+            "outcome_changed",
+        ],
+    )
+
+    ranking = muse_ranking(pairs, "v")
+
+    assert ranking.iloc[0]["line_number"] == 12
+    assert ranking.iloc[0]["suspiciousness"] > ranking.iloc[1]["suspiciousness"]
+
+
+def test_line_aggregates_produce_extended_feature_columns():
+    candidates = pd.DataFrame(
+        [
+            ("f.py", 10, "T1", "MOR", "fail", 1, 0.9),
+            ("f.py", 10, "T2", "ROOR", "pass", 1, 0.4),
+            ("f.py", 10, "T1", "COR", "fail", 1, 0.5),
+            ("f.py", 10, "T2", "MOR", "pass", 1, 0.2),
+        ],
+        columns=[
+            "file", "line_number", "test_id", "mutation_type",
+            "baseline_test_result", "test_covers_mutation", "prob",
+        ],
+    )
+
+    feats = line_aggregates(candidates, candidates["prob"].to_numpy())
+
+    for column in EXTENDED_LINE_FEATURE_COLUMNS:
+        assert column in feats.columns
+    row = feats.iloc[0]
+    assert row["n_operator_types"] == 3
+    assert 0.0 <= row["median_failing_prob"] <= 1.0
+    assert row["p90_failing_prob"] >= row["median_failing_prob"] - 1e-9
 
 
 def test_leave_one_bug_out_is_disjoint():

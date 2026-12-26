@@ -35,7 +35,14 @@ expr).
 
 ---
 
-## Block 2 (Days 4–5) — Omission-fault mining (Track B0)
+## Block 2 (Days 4–5) — Omission-fault mining (Track B0) — **DONE**
+
+> Results in [`RESULTS_HISTORY.md`](RESULTS_HISTORY.md) (P2.2): **33/62**
+> BugsInPy fixes are omission-like (guard 19 · function 8 · control 3 · return
+> 2 · call 1); 20 are in the 39-bug corpus and only **5 are expressible**;
+> pure omissions `tqdm-3`, `black-19`. QuixBugs: 3/20 omission-like (1
+> expressible). Output `artifacts/omission_faults.csv`
+> (`mlpmt.py omission`).
 
 - Classify BugsInPy/QuixBugs patches: commission vs **omission**; pure-add vs
   net-insertion; type of added code (guard / condition / statement / return / call).
@@ -49,7 +56,13 @@ code line → no fault line → dropped).
 
 ---
 
-## Block 3 (Days 6–7) — Defects4J de-risk (Track A0)
+## Block 3 (Days 6–7) — Defects4J de-risk (Track A0) — **DONE**
+
+> Results in [`RESULTS_HISTORY.md`](RESULTS_HISTORY.md) (P2.1) and
+> [`DEFECTS4J_REPLICATION_SPEC.md`](DEFECTS4J_REPLICATION_SPEC.md): 854 active
+> Defects4J bugs — 42% local-edit (conservative), 98% mutable token, 2% pure
+> omission; literature coupling 51–81%, both MBFL assertions 31%. Port likely
+> worth it (~40–80% vs 26% BugsInPy); gate on a 1–2 bug Java spike.
 
 - Write a one-page **replication spec** from the Metallaxis / MUSE / Defects4J
   protocols (subjects, faults, tests, operators, metrics).

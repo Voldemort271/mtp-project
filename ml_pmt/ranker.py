@@ -33,6 +33,14 @@ LINE_FEATURE_COLUMNS = [
     "dstar",
 ]
 
+EXTENDED_LINE_FEATURE_COLUMNS = LINE_FEATURE_COLUMNS + [
+    "var_failing_prob",
+    "median_failing_prob",
+    "p90_failing_prob",
+    "mean_passing_prob",
+    "n_operator_types",
+]
+
 
 def line_aggregates(
     pairs_for_bug: pd.DataFrame,
@@ -56,6 +64,18 @@ def line_aggregates(
     ).reset_index()
     failing_test_ids = set(frame[frame["is_failing"]]["test_id"])
     collapsed["is_failing"] = collapsed["test_id"].isin(failing_test_ids)
+
+    op_col = (
+        "mutation_type" if "mutation_type" in pairs_for_bug.columns
+        else "mutated_operator" if "mutated_operator" in pairs_for_bug.columns
+        else None
+    )
+    if op_col is not None:
+        line_ops = pairs_for_bug.groupby(
+            (["file", "line_number"] if has_file else "line_number")
+        )[op_col].nunique()
+    else:
+        line_ops = None
 
     rows = []
     for key, group in collapsed.groupby(
@@ -89,6 +109,23 @@ def line_aggregates(
             "frac_failing_high": float(
                 (failing["probability"] > 0.5).mean() if len(failing) else 0.0
             ),
+            "var_failing_prob": (
+                float(failing["probability"].var(ddof=1))
+                if len(failing) > 1 else 0.0
+            ),
+            "median_failing_prob": (
+                float(failing["probability"].median()) if len(failing) else 0.0
+            ),
+            "p90_failing_prob": (
+                float(np.percentile(failing["probability"], 90))
+                if len(failing) else 0.0
+            ),
+            "mean_passing_prob": (
+                float(passing["probability"].mean()) if len(passing) else 0.0
+            ),
+            "n_operator_types": int(
+                line_ops.loc[(file, line)] if has_file else line_ops.loc[line]
+            ) if line_ops is not None else 0,
             "n_failing": n_failing,
             "n_passing": n_passing,
             "ochiai": _ochiai(a, b, c),
@@ -154,6 +191,11 @@ def extend_to_full_universe(
                 "max_failing_prob": 0.0,
                 "mean_failing_prob": 0.0,
                 "frac_failing_high": 0.0,
+                "var_failing_prob": 0.0,
+                "median_failing_prob": 0.0,
+                "p90_failing_prob": 0.0,
+                "mean_passing_prob": 0.0,
+                "n_operator_types": 0,
                 "n_failing": 0,
                 "n_passing": 0,
                 "ochiai": float(u.get("ochiai", _ochiai(a, b, 0))),

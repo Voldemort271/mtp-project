@@ -28,7 +28,7 @@ from scripts.build_quixbugs import (
     _purge,
     _run_source,
 )
-from scripts.evaluate_baselines import metallaxis_ranking, predict_ranking
+from scripts.evaluate_baselines import metallaxis_ranking, muse_ranking, predict_ranking
 from scripts.evaluate_localization import rank_metrics
 from ml_pmt import OutcomeChangeModel
 from ml_pmt.ranker import line_aggregates
@@ -121,6 +121,7 @@ def main() -> int:
             "SBFL-tarantula": spectrum.loc[:, ["line_number", "file", "tarantula"]].rename(
                 columns={"tarantula": "suspiciousness"}),
             "MBFL-real": metallaxis_ranking(pairs, variant_id),
+            "MUSE": muse_ranking(pairs, variant_id),
             "ML-PMT": predict_ranking(pairs, variant_id, 42),
         }
         rankings["Hybrid"] = _hybrid(pairs, variant_id, spectrum, baseline)

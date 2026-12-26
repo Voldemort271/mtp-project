@@ -78,6 +78,8 @@ uv run python scripts/mlpmt.py compare            # model-configuration comparis
 # experiments + full pipeline
 uv run python scripts/mlpmt.py experiments --corpus bugsinpy  # Block-1, bootstrap CIs
 uv run python scripts/mlpmt.py experiments --corpus quixbugs
+uv run python scripts/mlpmt.py omission                        # omission-fault mining
+uv run python scripts/mlpmt.py d4j-estimate                    # Defects4J expressibility estimate
 uv run python scripts/mlpmt.py run-all                         # train -> eval -> baselines -> timing
 
 # inference + tests

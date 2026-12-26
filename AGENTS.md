@@ -4,7 +4,8 @@
 - Entry point: `uv run python scripts/mlpmt.py <mode> [args]`
   (modes: `setup`, `build`, `build-quixbugs`, `status`, `train`, `evaluate`,
   `evaluate-quixbugs`, `pairs`, `baselines`, `benchmark`, `diffuse`,
-  `experiments`, `compare`, `run-all`, `localize`, `demo`, `test`).
+  `experiments`, `omission`, `d4j-estimate`, `compare`, `run-all`,
+  `localize`, `demo`, `test`).
 - Prereqs: `uv sync`. One-time `mlpmt.py setup` provisions the BugsInPy
   environment; `build-quixbugs`, `diffuse`, `demo` and `test` need no benchmark
   environment.
