@@ -74,16 +74,23 @@ code line → no fault line → dropped).
 
 ---
 
-## Block 4 (Days 8–10) — One high-value prototype
+## Block 4 (Days 8–10) — C1 propagation proxy: static attempt **DONE (negative)**
 
-- **Option A (recommended): C1 propagation/observability proxy.** Add a feature
-  for "does the mutated line/value flow to a test assertion (or is it a condition
-  feeding one)?" and measure predictive lift on the expressible subsets.
-  Attacks the real gap: 0.45–0.55 predicted vs 0.79 MBFL-real.
-- **Option B: Java port scaffold.** JDK + JavaParser, operator interface, one
-  operator, run on a toy Java project (no Defects4J full build).
+> Results in [`RESULTS_HISTORY.md`](RESULTS_HISTORY.md) (P2.7). Static AST
+> propagation features (`features/flow.py`, 16 columns, joined without mutant
+> re-execution) gave no robust lift: pair model BugsInPy 0.305→0.302 all /
+> 0.535→0.521 expr, QuixBugs 0.474→0.473 all / 0.550→0.592 expr (paired CI
+> includes 0); stage-2 +flow also flat/worse. Not adopted — default stays the
+> 7-column schema. Logs: `artifacts/logs/block4_propagation.log`,
+> `artifacts/logs/block4_propagation_twostage.log`. Dynamic/execution-based
+> propagation proxy deferred; next step is the Java port scaffold.
 
-**Deliverable:** prototype + lift number (A), or validated scaffold (B).
+- **Option A (tried, static): C1 propagation/observability proxy.**
+- **Option B (next): Java port scaffold.** JDK + JavaParser, operator
+  interface, one operator, run on a toy Java project (no Defects4J full build).
+
+**Deliverable:** prototype + lift number (A — static negative, recorded), or
+validated scaffold (B).
 
 ---
 

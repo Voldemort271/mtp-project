@@ -48,6 +48,10 @@ class OutcomeChangeModel:
     held-out 20% slice of the training data is reserved to fit the calibrator
     (never used for the base estimator), so calibration cannot overfit.
     ``None`` (default) returns raw probabilities.
+
+    ``extra_numeric_features`` adds optional numeric feature columns (e.g. the
+    static propagation features from ``features.flow``) on top of the default
+    seven-column schema; the default model is unchanged.
     """
 
     def __init__(
@@ -59,7 +63,11 @@ class OutcomeChangeModel:
         categorical_encoding: str = "ordinal",
         estimator: str = "gbt",
         calibration: str | None = None,
+        extra_numeric_features: tuple[str, ...] = (),
     ) -> None:
+        self._extra_numeric_features = tuple(extra_numeric_features)
+        self._numeric_features = tuple(NUMERIC_FEATURES) + self._extra_numeric_features
+        self._feature_columns = tuple(FEATURE_COLUMNS) + self._extra_numeric_features
         if categorical_encoding == "onehot":
             categorical = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
         elif categorical_encoding == "ordinal":
@@ -72,7 +80,7 @@ class OutcomeChangeModel:
         features = ColumnTransformer(
             transformers=[
                 ("categorical", categorical, list(CATEGORICAL_FEATURES)),
-                ("numeric", "passthrough", list(NUMERIC_FEATURES)),
+                ("numeric", "passthrough", list(self._numeric_features)),
             ],
             remainder="drop",
         )
@@ -106,7 +114,7 @@ class OutcomeChangeModel:
 
     def fit(self, pairs: pd.DataFrame) -> Self:
         """Fit from labeled test–mutant rows; requires both label classes."""
-        missing = set(FEATURE_COLUMNS + (LABEL_COLUMN,)).difference(pairs.columns)
+        missing = set(self._feature_columns + (LABEL_COLUMN,)).difference(pairs.columns)
         if missing:
             raise ValueError(f"Missing training columns: {', '.join(sorted(missing))}")
 
@@ -165,7 +173,7 @@ class OutcomeChangeModel:
         """Return one outcome-change probability for each input pair row."""
         if not self._is_fitted:
             raise RuntimeError("Call fit() before predict_probabilities()")
-        missing = set(FEATURE_COLUMNS).difference(pairs.columns)
+        missing = set(self._feature_columns).difference(pairs.columns)
         if missing:
             raise ValueError(f"Missing prediction columns: {', '.join(sorted(missing))}")
 
@@ -183,9 +191,8 @@ class OutcomeChangeModel:
         total = labels.size
         return np.array([total / (2 * counts[label]) for label in labels])
 
-    @staticmethod
-    def _prepare_features(pairs: pd.DataFrame) -> pd.DataFrame:
-        features = pairs.loc[:, FEATURE_COLUMNS].copy()
+    def _prepare_features(self, pairs: pd.DataFrame) -> pd.DataFrame:
+        features = pairs.loc[:, self._feature_columns].copy()
         for column in CATEGORICAL_FEATURES:
             features[column] = (
                 features[column]
@@ -194,7 +201,7 @@ class OutcomeChangeModel:
                 .astype(str)
             )
 
-        for column in NUMERIC_FEATURES:
+        for column in self._numeric_features:
             features[column] = pd.to_numeric(features[column], errors="coerce")
             if features[column].isna().any():
                 raise ValueError(f"Feature {column!r} must contain numeric values")

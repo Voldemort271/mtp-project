@@ -47,7 +47,7 @@ expected to help.
 
 | ID | Change | Priority | Effort | Status |
 |---|---|---|---|---|
-| C1 | Propagation/observability features (does the mutated value reach an assertion?) — reachability→infection→propagation | High | 4–8 w | planned |
+| C1 | Propagation/observability features (does the mutated value reach an assertion?) — reachability→infection→propagation | High | 4–8 w | static proxy tried, no lift (P2.7); dynamic planned |
 | C2 | Line-level learning-to-rank (replace per-pair classification + formula) | Medium | 3–5 w | planned |
 | C3 | Learned SBFL fusion (feed SBFL/coverage as features, not raw `max`) | Medium | 1–2 w | planned |
 | C4 | Aggregation/calibration (mean→max/top-k, isotonic, per-project normalization, file-size prior) | Low–Med | 1–2 w | planned |

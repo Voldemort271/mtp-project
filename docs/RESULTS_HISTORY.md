@@ -239,6 +239,47 @@ ordering (superseded). Two-stage (0.339) / full-univ two-stage (0.303) not
 re-run (nested LOO ≈ 25 min; tie-break only). P2.3/P2.5 tables were computed
 before this fix (relative conclusions unchanged); P2.5 baseline rows updated.
 
+### P2.7 — Static propagation/observability features (Block 4A) — *negative*
+
+Block-4 C1 attempt: static AST propagation features from `features/flow.py`
+(16 columns: condition/loop/branch context, return/raise/assert, name flows to
+return/assert/condition, used later, call, control depth, module level, scope
+shape). Joined onto existing pairs by `(source_version, file, line)` — **no
+mutant re-execution** — and tested via `OutcomeChangeModel(extra_numeric_features=...)`
+(pair model) and the stage-2 line ranker. Command:
+`uv run python scripts/experiment_propagation_features.py` (logs:
+`artifacts/logs/block4_propagation.log`,
+`artifacts/logs/block4_propagation_twostage.log`).
+
+**Pair model (ML-PMT), LOO, all / expressible MRR (95% CI):**
+
+| Corpus | Features | all MRR | expr MRR | top1 / top5 / top10 (all) |
+|---|---|---|---|---|
+| BugsInPy (39; 10 expr) | default (7) | 0.305 [0.184,0.437] | 0.535 [0.272,0.768] | 0.23 / 0.33 / 0.49 |
+| BugsInPy | **+flow (23)** | 0.302 [0.187,0.429] | 0.521 [0.254,0.768] | 0.21 / 0.36 / 0.49 |
+| QuixBugs (20; 13 expr) | default (7) | 0.474 [0.320,0.632] | 0.550 [0.351,0.753] | 0.30 / 0.75 / 0.90 |
+| QuixBugs | **+flow (23)** | 0.473 [0.337,0.614] | 0.592 [0.415,0.782] | 0.25 / 0.85 / 0.90 |
+
+Expressible paired delta (aug − default): BugsInPy **−0.015** [−0.161,+0.138];
+QuixBugs **+0.043** [−0.126,+0.222] — CIs include 0.
+
+**Stage-2 line ranker (old 13 vs +16 flow line features), LOO:**
+
+| Corpus | Features | all MRR | expr MRR |
+|---|---|---|---|
+| BugsInPy | two-stage 13 | 0.322 | 0.615 |
+| BugsInPy | **+flow 29** | 0.314 | 0.568 |
+| QuixBugs | two-stage 13 | 0.467 | 0.555 |
+| QuixBugs | **+flow 29** | 0.434 | 0.569 |
+
+**Verdict:** static propagation/observability proxies give **no robust lift**
+(BugsInPy flat/slightly worse; QuixBugs expressible + but all-bugs flat and
+CIs overlap). Not adopted: default model stays the 7-column schema;
+`features/flow.py` and `extra_numeric_features` remain available for a dynamic
+(execution-based) propagation proxy later. Block 4 static attempt = negative
+result; proceed with current model to the Java/Defects4J port unless a dynamic
+proxy is prioritized.
+
 ---
 
 ## Status board
@@ -252,3 +293,4 @@ before this fix (relative conclusions unchanged); P2.5 baseline rows updated.
 | P2.4 | Corpus expansion 39→49 | tried/reverted | +1 expressible; ML-PMT expr 0.447 |
 | P2.5 | Config lock-in: MUSE baseline + new-18 features | **done** | MUSE added (BugsInPy 0.254/0.705, QuixBugs 0.599/0.769 expr); new-18 small/NS; ordering inconsistency found |
 | P2.6 | Rank-order consistency fix | **done** | canonical global sort; MBFL-real 0.274 (was 0.314), ML-PMT 0.305; expressible unchanged |
+| P2.7 | Static propagation features (Block 4A) | **done (negative)** | +flow pair model: BugsInPy 0.302/0.521 vs 0.305/0.535; QuixBugs 0.473/0.592 vs 0.474/0.550; paired CIs include 0; stage-2 also flat/worse; not adopted |
