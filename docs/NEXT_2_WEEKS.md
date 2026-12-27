@@ -60,9 +60,10 @@ code line → no fault line → dropped).
 
 > Results in [`RESULTS_HISTORY.md`](RESULTS_HISTORY.md) (P2.1) and
 > [`DEFECTS4J_REPLICATION_SPEC.md`](DEFECTS4J_REPLICATION_SPEC.md): 854 active
-> Defects4J bugs — 42% local-edit (conservative), 98% mutable token, 2% pure
-> omission; literature coupling 51–81%, both MBFL assertions 31%. Port likely
-> worth it (~40–80% vs 26% BugsInPy); gate on a 1–2 bug Java spike.
+> Defects4J bugs — after patch-direction correction: 33% local-edit
+> (conservative), 69% mutable changed-line token, 29% pure omissions;
+> literature coupling 51–81%, both MBFL assertions 31%. Port likely worth it
+> (~33–80% vs 26% BugsInPy); gate on a 1–2 bug Java spike.
 
 - Write a one-page **replication spec** from the Metallaxis / MUSE / Defects4J
   protocols (subjects, faults, tests, operators, metrics).

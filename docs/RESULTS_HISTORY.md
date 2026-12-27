@@ -61,16 +61,18 @@ SIR; max score; cumulative score; mutant-faults), and Defects4J v2.0.0
 (854 active bugs / 17 projects; src+test patches; JUnit; JDK 8/11; Major/PIT).
 
 **Defects4J metadata estimate** (`mlpmt.py d4j-estimate`;
-`artifacts/defects4j_expressibility.csv`):
-- shape: structural 478 · **local_edit 359 (42%)** · pure_add 17
-- classification: net_removal 575 · balanced 201 · net_insertion 61 · pure_add 17
-- a removed code line carries a mutable token in **834/854 (98%)**;
-  categories: call 780 · operator 588 · literal 566 · guard 559 · assignment 449
+`artifacts/defects4j_expressibility.csv`; **corrected for patch direction in
+P2.8** — Defects4J `src.patch` is reverse, fixed -> buggy):
+- shape: structural 321 (38%) · **local_edit 285 (33%)** · pure_add 248 (29%)
+- classification: pure_add 248 · net_insertion 327 · balanced 201 · net_removal 78
+- a changed/removed buggy code line exists in **606/854 (71%)** and carries a
+  mutable token in **591/854 (69%)**;
+  categories: call 532 · operator 326 · literal 294 · guard 266 · assignment 257
 - literature anchors: coupling **80.7%** (Pitest+Major, ICSTW'22), strongly
   coupled **51.0%** (2023), both MBFL assertions **30.9%** (2025), ~10%
   non-mutatable statements (2016/17).
 
-**Decision:** Defects4J is plausibly **~40–80% first-order expressible** (vs
+**Decision:** Defects4J is plausibly **~33–80% first-order expressible** (vs
 BugsInPy-Python **26%**) → the Java port is justified, gated on a 1–2 bug Java
 spike (checkout → compile → mutants → JUnit → coverage). No heavy Java build
 on the laptop.
@@ -280,6 +282,32 @@ CIs overlap). Not adopted: default model stays the 7-column schema;
 result; proceed with current model to the Java/Defects4J port unless a dynamic
 proxy is prioritized.
 
+### P2.8 — Java/Defects4J adapter + spike (Block 4B) — *done*
+
+Landed the port-boundary adapter layer and a working Java/Defects4J data path
+(see [`JAVA_SPIKE.md`](JAVA_SPIKE.md)):
+
+- `adapters/base.py` + `adapters/builder.py`: generic checkpointed/parallel
+  corpus builder driven by a language adapter; `adapters/python_bugsinpy.py`
+  wraps the Python pipeline (behaviour unchanged).
+- `adapters/java_defects4j.py`: Defects4J checkout/compile, buggy-vs-fixed
+  test selection (prefer same test class for passing tests), diff-based buggy
+  fault lines, Major mutant generation + `killMap`/`covMap` matrix (including
+  failing tests via `exportKillMap`/`excludeFailingTests=false`), and JaCoCo
+  per-test line coverage.
+- **Patch-direction correction:** Defects4J `src.patch` is fixed→buggy, so the
+  Block-3 estimator's `+`/`-` lines were inverted. Corrected estimate (854
+  bugs): shape structural 321 (38%) · local_edit 285 (33%) · pure_add 248
+  (29%); 606/854 (71%) have a changed buggy line, 591 (69%) mutable; line
+  categories call 532 · operator 326 · literal 294 · guard 266 · assignment
+  257. Docs/spec updated.
+- Spike (`uv run python scripts/mlpmt.py java-spike --bugs Lang-1,Lang-27
+  --pass-cap 3 --max-mutants 2000 --out artifacts/java_spike`, log
+  `artifacts/logs/java_spike.log`): **9,976 rows**, 4 source versions, 13
+  fault lines; Lang-27 captures 4 fail→pass flips on its failing test
+  (`testCreateNumber`), plus pass→fail flips; Lang-1/Lang-14 are
+  non-expressible local/omission fixes.
+
 ---
 
 ## Status board
@@ -287,10 +315,11 @@ proxy is prioritized.
 | ID | Experiment | Status | Result |
 |---|---|---|---|
 | P2.0 | Expressibility-aligned baseline (A1) | done | MBFL-real wins; ML-PMT two-stage > SBFL |
-| P2.1 | Defects4J de-risk (Block 3) | **A0 done** | 42% local-edit / 98% mutable token / lit. 31–81% expressible; port justified, spike next |
+| P2.1 | Defects4J de-risk (Block 3) | **A0 done** | corrected P2.8: 33% local-edit / 69% mutable token / 29% pure omissions / lit. 31–81% expressible; port justified, spike next |
 | P2.2 | Omission-fault mining (Block 2) | **done** | 33/62 omission-like; 5/20 in-corpus expressible; 2 pure omissions |
 | P2.3 | Architecture experiments (Block 1) | **done** | no robust cheap lift; soft-OR best; C1 needed |
 | P2.4 | Corpus expansion 39→49 | tried/reverted | +1 expressible; ML-PMT expr 0.447 |
 | P2.5 | Config lock-in: MUSE baseline + new-18 features | **done** | MUSE added (BugsInPy 0.254/0.705, QuixBugs 0.599/0.769 expr); new-18 small/NS; ordering inconsistency found |
 | P2.6 | Rank-order consistency fix | **done** | canonical global sort; MBFL-real 0.274 (was 0.314), ML-PMT 0.305; expressible unchanged |
 | P2.7 | Static propagation features (Block 4A) | **done (negative)** | +flow pair model: BugsInPy 0.302/0.521 vs 0.305/0.535; QuixBugs 0.473/0.592 vs 0.474/0.550; paired CIs include 0; stage-2 also flat/worse; not adopted |
+| P2.8 | Java/Defects4J adapter + spike (Block 4B) | **done** | generic adapter boundary + working Java pair matrix (Lang-1/Lang-27, 9,976 rows); Defects4J patch-direction correction (33% local-edit / 69% mutable / 29% pure omission) |

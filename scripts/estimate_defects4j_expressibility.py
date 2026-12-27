@@ -78,6 +78,15 @@ def _is_mutatable(line: str) -> bool:
 
 
 def parse_patch(text: str) -> dict:
+    """Parse a Defects4J ``src.patch``.
+
+    Note: Defects4J ships ``src.patch`` as the *reverse* diff (fixed -> buggy),
+    because checkout derives the buggy revision by applying it to the fixed
+    revision. In that patch, ``-`` lines are fixed-side additions and ``+``
+    lines are the buggy-side lines the fix removes/changes. We normalize to
+    buggy -> fixed semantics here: ``removed`` = buggy lines changed/removed by
+    the fix (patch ``+`` lines), ``added`` = fix lines (patch ``-`` lines).
+    """
     files: set[str] = set()
     removed: list[str] = []
     added: list[str] = []
@@ -93,11 +102,13 @@ def parse_patch(text: str) -> dict:
             continue
         if raw.startswith("--- ") or raw.startswith("+++ "):
             continue
-        if raw.startswith("-"):
+        if raw.startswith("+"):
+            # Buggy-side line (fix removes/changes it) in the reverse patch.
             s = _strip(raw[1:])
             if s:
                 removed.append(s)
-        elif raw.startswith("+"):
+        elif raw.startswith("-"):
+            # Fixed-side line (fix adds/changes it) in the reverse patch.
             s = _strip(raw[1:])
             if s:
                 added.append(s)

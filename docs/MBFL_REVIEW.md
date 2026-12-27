@@ -165,8 +165,8 @@ by mean probability while MBFL-real uses max.
    C/Java idioms we lack.
 7. **Cost story**: Python MBFL is ~4.4 h/bug (literature); ML-PMT inference is
    seconds — quantify and foreground this in the Part-2 paper. Defects4J is the
-   aligned, feasible target (Block 3: ~42 % local-edit, literature coupling
-   51–81 % vs our 26 %).
+   aligned, feasible target (Block 3 corrected: ~33 % local-edit / 69 %
+   mutable changed line, literature coupling 51–81 % vs our 26 %).
 8. **Report expressible subset + CIs** (already our convention) and keep the
    filter fault-blind — matches the "mutable bug" finding of Rezaalipour & Furia.
 

@@ -15,6 +15,7 @@ Usage:
     python scripts/mlpmt.py experiments        # aggregation/calibration/repair
     python scripts/mlpmt.py omission           # mine/classify omission faults
     python scripts/mlpmt.py d4j-estimate       # Defects4J expressibility estimate
+    python scripts/mlpmt.py java-spike         # Java/Defects4J spike corpus build
     python scripts/mlpmt.py compare            # compare model configurations
     python scripts/mlpmt.py run-all            # train -> evaluate -> baselines -> timing
     python scripts/mlpmt.py localize ...       # rank lines for a new buggy program
@@ -216,6 +217,14 @@ def mode_d4j_estimate(args) -> int:
     return _run("estimate_defects4j_expressibility.py", *command)
 
 
+def mode_java_spike(args) -> int:
+    command = ["--bugs", args.bugs, "--out", str(args.out)]
+    command += ["--pass-cap", str(args.pass_cap)]
+    command += ["--max-mutants", str(args.max_mutants)]
+    command += ["--workers", str(args.workers)]
+    return _run("java_spike.py", *command)
+
+
 def mode_localize(args) -> int:
     return _run(
         "localize.py",
@@ -327,6 +336,27 @@ def main() -> int:
             lambda p: p.add_argument("--out", type=Path),
             lambda p: p.add_argument("--projects", default=""),
         ])
+    add(
+        "java-spike",
+        "Build a small Java/Defects4J spike corpus.",
+        mode_java_spike,
+        [
+            lambda p: p.add_argument(
+                "--bugs",
+                default="Lang-1",
+                help="comma-separated Project-Bug list (e.g. Lang-1,Lang-27)",
+            ),
+            lambda p: p.add_argument(
+                "--out",
+                type=Path,
+                default=ARTIFACTS / "java_spike",
+                help="output directory",
+            ),
+            lambda p: p.add_argument("--pass-cap", type=int, default=6),
+            lambda p: p.add_argument("--max-mutants", type=int, default=300),
+            lambda p: p.add_argument("--workers", type=int, default=1),
+        ],
+    )
     add("compare", "Compare model configurations on leave-one-bug-out.", mode_compare, [
         lambda p: p.add_argument("--pairs", type=Path, default=DATA / "pairs.csv"),
         lambda p: p.add_argument("--seed", type=int, default=42),
