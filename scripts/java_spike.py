@@ -52,6 +52,11 @@ def main() -> int:
     parser.add_argument("--pass-cap", type=int, default=6)
     parser.add_argument("--max-mutants", type=int, default=300)
     parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument(
+        "--keep-workspace",
+        action="store_true",
+        help="keep sandboxes/checkouts after a successful build (normally auto-cleaned)",
+    )
     args = parser.parse_args()
 
     adapter = JavaDefects4JAdapter(
@@ -62,6 +67,8 @@ def main() -> int:
     summary = build_corpus(
         adapter, args.out, workers=args.workers, root=ROOT
     )
+    if not args.keep_workspace:
+        adapter.cleanup_temp_workspace()
     print(
         f"Wrote {summary['num_rows']} pair rows across "
         f"{summary['num_variants']} source versions and "
@@ -69,6 +76,8 @@ def main() -> int:
     )
     print(f"Pairs:  {summary['pairs_path']}")
     print(f"Faults: {summary['faults_path']}")
+    if summary.get("coverage_path"):
+        print(f"Coverage: {summary['coverage_path']}")
     pairs = pd.read_csv(summary["pairs_path"])
     if len(pairs):
         print(

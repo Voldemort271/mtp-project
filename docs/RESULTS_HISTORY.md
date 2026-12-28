@@ -307,6 +307,61 @@ Landed the port-boundary adapter layer and a working Java/Defects4J data path
   fault lines; Lang-27 captures 4 fail→pass flips on its failing test
   (`testCreateNumber`), plus pass→fail flips; Lang-1/Lang-14 are
   non-expressible local/omission fixes.
+- Step-1 hardening: repo bootstrap works for Lang/Csv/Codec/Compress/Gson
+  checkout+compile; JavaParser AST metadata (real `ast_depth`/`parent_node_type`),
+  per-test coverage sidecar (`coverage.csv`), baseline/matrix stability guard,
+  and parameterized/class-only JUnit test-runner fallback added. Csv-1
+  re-validated (540 rows, 1,030 coverage rows, AST features populated).
+
+### P2.9 — Java 10-bug evaluation path (Step 2) — *done (v2 fairness fixes)*
+
+Ran a 10-bug subset across 5 first-wave projects (`Lang-16, Lang-21, Csv-1,
+Csv-11, Codec-3, Codec-7, Compress-19, Compress-32, Gson-13, Gson-15`) with
+the Java adapter. Added `scripts/evaluate_java.py` / `mlpmt.py evaluate-java`
+for SBFL from the coverage sidecar, MBFL-real (Metallaxis/MUSE), ML-PMT
+(predicted), and SBFL+prediction Hybrid, reporting strict / nearby (±5 lines) /
+any-line expressibility and both mutant-line and full covered-line-universe
+rankings.
+
+**Fairness fixes after the first 20% (2/10) run:**
+- line-floor sampling gives every candidate line at least one mutant even
+  when candidate lines exceed the budget;
+- broadened Major operators (`LIT(STRING)`, `DEL(RETURN/CONT/BREAK)`, `EVR`;
+  `MLPMT_JAVA_BROAD_MUTATION=1` default);
+- evaluation build used `--max-mutants 100000` (cap removed) so expressibility
+  is measured over all generated mutants;
+- full-universe floor ranking (SBFL Ochiai floor) added alongside mutant-line
+  ranking.
+
+Final build (`--pass-cap 6 --max-mutants 100000 --workers 3`), ~12 min:
+`artifacts/java_step2_v2/` — **115,469 pair rows**, 20 source versions,
+10 fault groups, all 10 fault lines sampled (`artifacts/java_step2_v2/coverage.csv`).
+Logs: `artifacts/logs/java_step2_v2_build.log`,
+`artifacts/logs/java_step2_v2_eval.log`.
+
+**Expressibility (10 bugs):** strict **3/10 (30%)** = Codec-7, Compress-19,
+Gson-13; nearby (±5 lines, adds Csv-11) **4/10 (40%)**; any-line fail→pass flip
+**4/10 (40%)**. This matches the corrected patch-shape estimate (33%) and
+literature strict anchors (~31%); the earlier 20% was a sampling-cap artifact.
+
+**Metrics (mutant-line ranking, buggy versions; bootstrap 95% CIs on MRR):**
+
+| Method | Overall MRR (95% CI) | top1/5/10 | Expressible MRR (3) |
+|---|---|---|---|
+| MBFL-real (Metallaxis) | 0.285 [0.064,0.531] | 0.20/0.40/0.40 | 0.833 |
+| MBFL-real (MUSE) | 0.285 [0.065,0.532] | 0.20/0.40/0.40 | 0.833 |
+| SBFL-ochiai | 0.179 [0.058,0.377] | 0.10/0.30/0.30 | 0.381 |
+| Hybrid (SBFL+pred) | 0.179 [0.058,0.377] | 0.10/0.30/0.30 | 0.381 |
+| ML-PMT (predicted) | 0.098 [0.050,0.162] | 0.00/0.10/0.40 | 0.162 |
+| SBFL-tarantula | 0.088 [0.053,0.128] | 0.00/0.20/0.20 | 0.078 |
+
+**Full covered-line universe (SBFL floor, max-normalized fusion):**
+overall MBFL 0.177/0.176, ML-PMT 0.131, SBFL-ochiai/Hybrid 0.179,
+Tarantula 0.088; expressible MBFL 0.379, ML-PMT 0.214, SBFL-ochiai/Hybrid
+0.381. The max-normalized floor ties top mutation and top SBFL scores, which
+dilutes MBFL's expressible lead; mutant-line ranking is the more informative
+readout. CIs remain very wide at n=10 / 3 expressible — treat as a smoke test,
+not a conclusion.
 
 ---
 
@@ -323,3 +378,4 @@ Landed the port-boundary adapter layer and a working Java/Defects4J data path
 | P2.6 | Rank-order consistency fix | **done** | canonical global sort; MBFL-real 0.274 (was 0.314), ML-PMT 0.305; expressible unchanged |
 | P2.7 | Static propagation features (Block 4A) | **done (negative)** | +flow pair model: BugsInPy 0.302/0.521 vs 0.305/0.535; QuixBugs 0.473/0.592 vs 0.474/0.550; paired CIs include 0; stage-2 also flat/worse; not adopted |
 | P2.8 | Java/Defects4J adapter + spike (Block 4B) | **done** | generic adapter boundary + working Java pair matrix (Lang-1/Lang-27, 9,976 rows); Defects4J patch-direction correction (33% local-edit / 69% mutable / 29% pure omission) |
+| P2.9 | Java 10-bug evaluation path (Step 2) | **done** | v2: 10 bugs / 5 projects, 115,469 rows, all fault lines sampled; strict expressible 3/10 (nearby/any 4/10); overall mutant-line MBFL/MUSE 0.285, ML-PMT 0.098, SBFL-ochiai 0.179 (CIs overlap); v2 fixes line floor, broad ops, uncapped eval, full-universe reporting |

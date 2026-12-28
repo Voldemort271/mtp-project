@@ -171,7 +171,11 @@ def build_corpus(
     pairs.to_csv(out_dir / "pairs.csv", index=False)
     faults_df = pd.DataFrame(fault_rows)
     faults_df.to_csv(out_dir / "fault_labels.csv", index=False)
-    return {
+    coverage_path = None
+    sidecar = getattr(adapter, "write_coverage_sidecar", None)
+    if callable(sidecar):
+        coverage_path = sidecar(out_dir, tasks)
+    summary = {
         "pairs_path": str(out_dir / "pairs.csv"),
         "faults_path": str(out_dir / "fault_labels.csv"),
         "num_rows": len(pairs),
@@ -180,3 +184,6 @@ def build_corpus(
         ),
         "num_faults": len(faults_df),
     }
+    if coverage_path is not None:
+        summary["coverage_path"] = str(coverage_path)
+    return summary

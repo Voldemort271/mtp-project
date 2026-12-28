@@ -16,6 +16,7 @@ Usage:
     python scripts/mlpmt.py omission           # mine/classify omission faults
     python scripts/mlpmt.py d4j-estimate       # Defects4J expressibility estimate
     python scripts/mlpmt.py java-spike         # Java/Defects4J spike corpus build
+    python scripts/mlpmt.py evaluate-java      # Java SBFL/MBFL/ML-PMT evaluation
     python scripts/mlpmt.py compare            # compare model configurations
     python scripts/mlpmt.py run-all            # train -> evaluate -> baselines -> timing
     python scripts/mlpmt.py localize ...       # rank lines for a new buggy program
@@ -222,7 +223,25 @@ def mode_java_spike(args) -> int:
     command += ["--pass-cap", str(args.pass_cap)]
     command += ["--max-mutants", str(args.max_mutants)]
     command += ["--workers", str(args.workers)]
+    if args.keep_workspace:
+        command.append("--keep-workspace")
     return _run("java_spike.py", *command)
+
+
+def mode_evaluate_java(args) -> int:
+    command = [
+        "--pairs",
+        str(args.pairs),
+        "--faults",
+        str(args.faults),
+    ]
+    if args.coverage:
+        command += ["--coverage", str(args.coverage)]
+    if args.out:
+        command += ["--out", str(args.out)]
+    command += ["--seed", str(args.seed)]
+    command += ["--bootstrap", str(args.bootstrap)]
+    return _run("evaluate_java.py", *command)
 
 
 def mode_localize(args) -> int:
@@ -355,6 +374,35 @@ def main() -> int:
             lambda p: p.add_argument("--pass-cap", type=int, default=6),
             lambda p: p.add_argument("--max-mutants", type=int, default=300),
             lambda p: p.add_argument("--workers", type=int, default=1),
+            lambda p: p.add_argument(
+                "--keep-workspace",
+                action="store_true",
+                help="keep sandboxes/checkouts after a successful build",
+            ),
+        ],
+    )
+    add(
+        "evaluate-java",
+        "Evaluate SBFL/MBFL/ML-PMT on a Java/Defects4J corpus.",
+        mode_evaluate_java,
+        [
+            lambda p: p.add_argument(
+                "--pairs", type=Path, required=True
+            ),
+            lambda p: p.add_argument(
+                "--faults", type=Path, required=True
+            ),
+            lambda p: p.add_argument(
+                "--coverage",
+                type=Path,
+                default=None,
+                help="coverage.csv sidecar (default: next to pairs.csv)",
+            ),
+            lambda p: p.add_argument(
+                "--out", type=Path, default=None, help="write per-bug CSV"
+            ),
+            lambda p: p.add_argument("--seed", type=int, default=42),
+            lambda p: p.add_argument("--bootstrap", type=int, default=2000),
         ],
     )
     add("compare", "Compare model configurations on leave-one-bug-out.", mode_compare, [

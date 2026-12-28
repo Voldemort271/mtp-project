@@ -153,3 +153,98 @@ def test_java_fault_lines_follow_buggy_lines_and_insertion_rule():
 
     fixed_replace = buggy.replace("a == null", "a != null")
     assert fault_lines_between(buggy, fixed_replace) == [4]
+
+
+def test_java_sbfl_from_coverage_sidecar_ranking():
+    from scripts.evaluate_java import sbfl_from_coverage
+
+    coverage = pd.DataFrame(
+        [
+            {"source_version": "Bug-1", "test_id": "T::fail", "file": "src/A.java", "line_number": 10},
+            {"source_version": "Bug-1", "test_id": "T::pass", "file": "src/A.java", "line_number": 10},
+            {"source_version": "Bug-1", "test_id": "T::fail", "file": "src/A.java", "line_number": 20},
+            {"source_version": "Bug-1", "test_id": "T::fail", "file": "src/B.java", "line_number": 1},
+        ]
+    )
+    baseline = {"T::fail": "fail", "T::pass": "pass"}
+
+    rankings, spectrum = sbfl_from_coverage(
+        coverage, "Bug-1", ["src/A.java"], baseline
+    )
+
+    assert set(spectrum["line_number"]) == {10, 20}
+    # line 20 is covered only by the failing test -> rank 1
+    assert rankings["ochiai"].iloc[0]["line_number"] == 20
+    assert rankings["ochiai"].iloc[0]["suspiciousness"] == 1.0
+    assert rankings["tarantula"].iloc[0]["line_number"] == 20
+
+
+def test_java_mutant_sampling_keeps_one_mutant_per_candidate_line():
+    from adapters.java_defects4j import JavaDefects4JAdapter
+
+    adapter = JavaDefects4JAdapter(bugs=[{"project": "Lang", "bug": 1}])
+    mutants = [
+        {
+            "mutant_no": line * 10 + variant,
+            "line_number": line,
+            "mutation_type": "LVR",
+            "mutated_operator": "0",
+            "replacement_operator": "POS",
+        }
+        for line in range(1, 401)
+        for variant in range(2)
+    ]
+
+    floor_only = adapter._select_mutants(mutants, "Bug-1", "A.java", 100)
+    assert len(floor_only) == 400
+    assert {mutant["line_number"] for mutant in floor_only} == set(range(1, 401))
+
+    deepened = adapter._select_mutants(mutants, "Bug-1", "A.java", 450)
+    assert len(deepened) == 450
+    assert {mutant["line_number"] for mutant in deepened} == set(range(1, 401))
+
+
+def test_java_cleanup_removes_temp_workspace_but_keeps_caches(tmp_path):
+    from adapters.java_defects4j import JavaDefects4JAdapter
+
+    adapter = JavaDefects4JAdapter(bugs=[{"project": "Lang", "bug": 1}])
+    adapter.work_dir = tmp_path
+    (tmp_path / "sandboxes" / "bug_b_0").mkdir(parents=True)
+    (tmp_path / "sandboxes" / "bug_b_0" / "file.txt").write_text("x" * 100)
+    (tmp_path / "checkouts" / "bug").mkdir(parents=True)
+    (tmp_path / "checkouts" / "bug" / "file.txt").write_text("y" * 100)
+    (tmp_path / "_checkpoints" / "mode").mkdir(parents=True)
+    (tmp_path / "_checkpoints" / "mode" / "c.pkl").write_text("keep")
+    (tmp_path / "_coverage_cache").mkdir(parents=True)
+    (tmp_path / "_coverage_cache" / "c.json").write_text("keep")
+
+    freed = adapter.cleanup_temp_workspace()
+
+    assert freed >= 200
+    assert not (tmp_path / "sandboxes").exists()
+    assert not (tmp_path / "checkouts").exists()
+    assert (tmp_path / "_checkpoints" / "mode" / "c.pkl").exists()
+    assert (tmp_path / "_coverage_cache" / "c.json").exists()
+
+
+def test_java_coverage_sidecar_writes_persisted_rows(tmp_path):
+    from adapters.java_defects4j import JavaDefects4JAdapter
+
+    adapter = JavaDefects4JAdapter(bugs=[{"project": "Lang", "bug": 1}])
+    adapter.work_dir = tmp_path
+    spec = adapter.bugs()[0]
+    cache = adapter._coverage_cache_path(spec, False)
+    cache.parent.mkdir(parents=True)
+    cache.write_text(
+        '{"T::a": {"src/A.java": [1, 2]}, "T::b": {"src/A.java": [2]}}'
+    )
+    out = tmp_path / "out"
+
+    path = adapter.write_coverage_sidecar(out, [(spec, ["T::a", "T::b"], False, 0)])
+
+    coverage = pd.read_csv(path)
+    assert coverage.to_dict("records") == [
+        {"source_version": "Lang-1", "test_id": "T::a", "file": "src/A.java", "line_number": 1},
+        {"source_version": "Lang-1", "test_id": "T::a", "file": "src/A.java", "line_number": 2},
+        {"source_version": "Lang-1", "test_id": "T::b", "file": "src/A.java", "line_number": 2},
+    ]

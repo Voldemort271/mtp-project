@@ -101,6 +101,75 @@ Lang-1 and Lang-14 (probed earlier) had no bug-related failing test flipped by
 a first-order fault-line mutant, consistent with the corrected estimate's 29%
 pure-omission share; Lang-27 validated fail→pass capture on the failing test.
 
-Next: scale the spike to a 50-bug stratified subset (using the university/cloud
-machine for heavy builds), add SBFL/ML-PMT evaluation on the Java pairs, and
-merge this branch into `main` periodically.
+## Step-1 hardening (multi-project support)
+
+- **Project bootstrap**: `_PROJECT_REPOS` maps Defects4J project ids to upstream
+  git URLs; `_ensure_repo` mirrors a project's bare repo on first checkout.
+  Verified checkout+compile on `Lang`, `Csv`, `Codec`, `Compress`, `Gson`
+  (cloned locally on demand).
+- **Java AST features**: `adapters/java_tools/AstFeatures.java` + JavaParser
+  jar derive real `ast_depth` / `parent_node_type` from each mutant's
+  `(line, absolute offset)` in `mutants.log` (no more `0/Unknown` placeholders).
+- **Robust test runner**: `adapters/java_tools/PerTestRunner.java` falls back
+  to a filtered class run for parameterized/custom JUnit runners; Major test-Map
+  supports class-only and parameterized test ids; Ant build handles class-only
+  `<test>` elements.
+- **Per-test coverage sidecar**: JaCoCo coverage is cached per version under
+  `benchmarks/work/_java/_coverage_cache/` and exported as
+  `coverage.csv` (`source_version,test_id,file,line_number`) alongside the
+  pair/fault CSVs for SBFL evaluation. Main-class directory is detected from
+  `cp.test` rather than assuming `target/classes`.
+- **Stability guard**: baseline relevant-test runs repeat until two results
+  agree (majority vote up to 3 runs), and the Major mutant matrix repeats until
+  two runs agree; inconsistent cells are dropped and reported as flaky cells.
+- **Helper toolchain bootstrap**: JaCoCo/JUnit/JavaParser jars and helper
+  `.java` sources compile on first use from `adapters/java_tools/` (downloads
+  jars under `benchmarks/work/_tools/`).
+- **Line-floor sampling**: default stratified mutant sampling gives every
+  candidate line at least one mutant (even when candidate lines exceed the
+  numeric budget), then deepens round-robin to `max_mutants`; large files can no
+  longer silently drop whole lines (and the fault line) from the corpus.
+- **Broadened Major operators** (`MLPMT_JAVA_BROAD_MUTATION=1` default):
+  enables `LIT(STRING)`, `DEL(RETURN/CONT/BREAK)` in Defects4J's Major template
+  and adds `EVR` via `defects4j mutation -m`, alongside the default
+  `AOR/LOR/SOR/COR/ROR/ORU/LVR/STD`. Set `MLPMT_JAVA_BROAD_MUTATION=0` to use
+  the stock Defects4J operator set.
+- **Expressibility reporting**: evaluation now reports strict fault-line
+  expressibility, nearby (±5 lines) expressibility, and any-line fail→pass
+  flips (upper bound) alongside the strict metric; evaluation builds can raise
+  the mutant cap (or set it high) so expressibility is measured over all
+  generated mutants rather than a capped sample.
+- **Full-universe ranking**: `evaluate-java` reports both the mutant-line
+  ranking and the full covered-line universe (SBFL floor applied via
+  `apply_full_universe_floor`), so lines without a sampled mutant remain
+  rankable for mutation methods too.
+- **Auto-cleanup after successful runs**: `java-spike` deletes disposable
+  `benchmarks/work/_java/{sandboxes,checkouts}/` after a successful build
+  (pass `--keep-workspace` to retain them). Checkpoints, coverage cache, and
+  corpus outputs are kept for quick reruns and evaluation.
+
+Validated on Csv-1: 540 rows, 3 tests, coverage sidecar 1,030 rows, real AST
+depth/parent types populated (`BinaryExpr`, `IfStmt`, `MethodCallExpr`, ...).
+
+## Step 2 — 10-bug evaluation (done, v2 fairness fixes)
+
+Built a 10-bug subset across 5 first-wave projects (Lang-16/21, Csv-1/11,
+Codec-3/7, Compress-19/32, Gson-13/15). The first capped run showed 2/10
+strict expressibility, but diagnostics revealed two fault lines were outside
+the 300-mutant budget and a capped candidate set undercounts flips. V2 fixes:
+line-floor sampling (every candidate line gets a mutant), broadened Major
+operators (`LIT(STRING)`, `DEL(RETURN/CONT/BREAK)`, `EVR`), uncapped evaluation
+build (`--max-mutants 100000`), and strict/nearby/any-line expressibility plus
+full-universe floor reporting.
+
+Final v2 build: ~12 min with 3 workers; `artifacts/java_step2_v2/` has
+115,469 pair rows (20 source versions), all 10 fault lines sampled, coverage
+sidecar. Strict expressibility **3/10 (30%)** (Codec-7, Compress-19, Gson-13),
+nearby/any-line **4/10 (40%)**. Mutant-line overall MRR: MBFL 0.285,
+ML-PMT 0.098, SBFL-ochiai/Hybrid 0.179, Tarantula 0.088 (CIs overlap);
+expressible MRR: MBFL 0.833, SBFL/Hybrid 0.381, ML-PMT 0.162. See
+`RESULTS_HISTORY.md` (P2.9) and logs `artifacts/logs/java_step2_v2_build.log`,
+`artifacts/logs/java_step2_v2_eval.log`.
+
+Next: scale to a 50-bug stratified subset (using the university/cloud machine
+for heavy builds), then merge this branch into `main` periodically.

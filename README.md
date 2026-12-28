@@ -80,6 +80,9 @@ uv run python scripts/mlpmt.py experiments --corpus bugsinpy  # Block-1, bootstr
 uv run python scripts/mlpmt.py experiments --corpus quixbugs
 uv run python scripts/mlpmt.py omission                        # omission-fault mining
 uv run python scripts/mlpmt.py d4j-estimate                    # Defects4J expressibility estimate
+uv run python scripts/mlpmt.py java-spike --bugs Lang-1        # Java/Defects4J spike corpus
+uv run python scripts/mlpmt.py evaluate-java --pairs artifacts/java_spike/pairs.csv \
+  --faults artifacts/java_spike/fault_labels.csv                # Java SBFL/MBFL/ML-PMT eval
 uv run python scripts/mlpmt.py run-all                         # train -> eval -> baselines -> timing
 
 # inference + tests
