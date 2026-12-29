@@ -11,6 +11,8 @@ from mutation_engine.generator import candidate_lines, generate_mutants
 from ml_pmt.ranker import EXTENDED_LINE_FEATURE_COLUMNS, line_aggregates
 from scripts.build_bugs import fault_lines
 from scripts.build_corpus import build_corpus
+from scripts import build_bugs as build_bugs_module
+from scripts import evaluate_baselines
 from scripts.evaluate_baselines import metallaxis_ranking, muse_ranking
 from scripts.evaluate_localization import rank_metrics
 from target_model import test_cases
@@ -125,6 +127,52 @@ def test_rank_metrics_computes_standard_measures():
     assert missing["rank"] == 4
     assert multiple["rank"] == 2
     assert pytest.approx(bottom["exam"]) == 1.0
+
+
+def test_baseline_coverage_uses_prepared_sandbox(tmp_path, monkeypatch):
+    """SBFL must run pytest on a patched sandbox, not the raw checkout.
+
+    Old thefuck suites use pytest APIs removed in 9.x and ``inspect.getargspec``
+    removed in Python 3.11; without the compatibility patches coverage is empty
+    and SBFL rankings silently disappear.
+    """
+    raw = tmp_path / "raw" / "thefuck"
+    (raw / "tests").mkdir(parents=True)
+    (raw / "thefuck").mkdir()
+    (raw / "tests" / "conftest.py").write_text(
+        "request.node.get_marker('functional')\n"
+    )
+    (raw / "thefuck" / "utils.py").write_text(
+        "from inspect import getargspec\n"
+    )
+
+    monkeypatch.setattr(build_bugs_module, "WORK", tmp_path / "work")
+    monkeypatch.setattr(
+        evaluate_baselines,
+        "variant_environment",
+        lambda variant_id: (raw, tmp_path / "python", ["thefuck"]),
+    )
+
+    sandbox, python, packages = evaluate_baselines.prepared_variant_environment(
+        "thefuck-13"
+    )
+
+    assert sandbox != raw
+    assert python == tmp_path / "python"
+    assert packages == ["thefuck"]
+    assert "get_closest_marker('functional')" in (
+        sandbox / "tests" / "conftest.py"
+    ).read_text()
+    assert "getfullargspec as getargspec" in (
+        sandbox / "thefuck" / "utils.py"
+    ).read_text()
+    # The raw checkout must remain untouched.
+    assert "get_marker('functional')" in (
+        raw / "tests" / "conftest.py"
+    ).read_text()
+    assert "from inspect import getargspec" in (
+        raw / "thefuck" / "utils.py"
+    ).read_text()
 
 
 def test_fault_lines_parser_maps_patch_hunks_to_buggy_lines():
@@ -341,6 +389,29 @@ def test_new_operators_scp_cdr_arc_and_float_lcr():
 
     for mutant in mutants:
         compile(mutant["source"], "<mutant>", "exec")
+
+
+def test_uoi_does_not_break_nested_assignment_targets():
+    """Unary insertion must skip names nested inside unpacking targets."""
+    source = (
+        "def f(values, weights, cm):\n"
+        "    total = 0\n"
+        "    for v, w in zip(values, weights):\n"
+        "        total += v * w\n"
+        "    a, b = 1, 2\n"
+        "    with cm as handle:\n"
+        "        total += a + b\n"
+        "    return total\n"
+    )
+    mutants = generate_mutants(source)
+    assert mutants
+    for mutant in mutants:
+        compile(mutant["source"], "<mutant>", "exec")
+    # UOI may still wrap genuine value expressions (e.g. the return).
+    assert any(
+        m["mutation_type"] == "UOI" and m["detail"] in ("-", "+")
+        for m in mutants
+    )
 
 
 def test_extended_engine_finds_rtr_uoi_and_math_mor_mutants():

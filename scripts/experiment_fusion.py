@@ -30,8 +30,10 @@ from ml_pmt import OutcomeChangeModel
 from ml_pmt.localization import sort_ranking
 from ml_pmt.ranker import line_aggregates
 from scripts._common import is_expressible
-from scripts.build_bugs import prepare_checkout
-from scripts.evaluate_baselines import sbfl_ranking, variant_environment
+from scripts.evaluate_baselines import (
+    prepared_variant_environment,
+    sbfl_ranking,
+)
 from scripts.evaluate_localization import rank_metrics
 
 CACHE = ROOT / "artifacts" / "fusion_cache.pkl"
@@ -49,11 +51,7 @@ def build_bug(pairs, faults, variant_id):
         zip(variant["test_id"], variant["baseline_test_result"], strict=True)
     )
     tests = sorted(set(variant["test_id"]))
-    checkout, python, packages = variant_environment(variant_id)
-    # Newer thefuck bugs need the same import-compat patches the corpus build
-    # applies inside its sandboxes; apply them to the raw checkout so SBFL
-    # coverage can run.
-    prepare_checkout(checkout, variant_id.split("-")[0])
+    checkout, python, packages = prepared_variant_environment(variant_id)
     spectrum = sbfl_ranking(
         checkout, python, tests, fault_files, packages, baseline
     )["_spectrum"].copy()

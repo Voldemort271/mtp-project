@@ -36,6 +36,22 @@ def variant_environment(variant_id: str) -> tuple[Path, Path, list[str]]:
     return checkout, python, spec["packages"]
 
 
+def prepared_variant_environment(
+    variant_id: str,
+) -> tuple[Path, Path, list[str]]:
+    """Return a disposable checkout copy with test-infra patches applied.
+
+    SBFL/coverage runs pytest on the checkout, so it needs the same
+    ``prepare_checkout`` compatibility patches as the corpus-build sandboxes
+    (e.g. old thefuck tests use ``request.node.get_marker`` / ``getargspec``).
+    Running coverage on the raw checkout silently produced empty spectra.
+    """
+    checkout, python, packages = variant_environment(variant_id)
+    project = variant_id.split("-")[0]
+    sandbox = make_sandbox(checkout, f"{variant_id}_baseline", project)
+    return sandbox, python, packages
+
+
 def predict_ranking(
     pairs: pd.DataFrame,
     variant_id: str,
@@ -350,7 +366,7 @@ def main() -> int:
             )
         project = variant_id.split("-")[0]
         bug = variant_id.split("-")[1]
-        checkout, python, packages = variant_environment(variant_id)
+        checkout, python, packages = prepared_variant_environment(variant_id)
         for method, ranking in sbfl_ranking(
             checkout, python, tests, fault_files, packages, baseline
         ).items():
@@ -449,7 +465,7 @@ def _coverage_cache(pairs: pd.DataFrame) -> dict[str, dict[int, dict]]:
         baseline = dict(zip(variant["test_id"], variant["baseline_test_result"], strict=True))
         tests = sorted(set(variant["test_id"]))
         fault_files = sorted(set(variant["file"]))
-        checkout, python, packages = variant_environment(variant_id)
+        checkout, python, packages = prepared_variant_environment(variant_id)
         spectrum = sbfl_ranking(checkout, python, tests, fault_files, packages, baseline)["_spectrum"]
         entry: dict[int, dict] = {}
         for _, row in spectrum.iterrows():

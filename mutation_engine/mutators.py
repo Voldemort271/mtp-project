@@ -343,12 +343,33 @@ class CandidateVisitor(cst.CSTVisitor):
             return False
         if isinstance(parent, cst.Arg) and node is parent.keyword:
             return False
-        if isinstance(parent, (cst.AssignTarget, cst.AnnAssign, cst.AugAssign)) and node is parent.target:
-            return False
-        if isinstance(parent, (cst.For, cst.CompFor)) and node is parent.target:
-            return False
         if isinstance(parent, cst.With) and any(node is item.item for item in parent.items):
             return False
+        # Targets can be nested (e.g. ``for v, w in ...`` or ``a, b = ...``):
+        # walk ancestors and reject anything in a binding-target branch.
+        child = node
+        ancestor = self._parents.get(child)
+        while ancestor is not None:
+            if isinstance(ancestor, (cst.AssignTarget, cst.AnnAssign,
+                                     cst.AugAssign, cst.NamedExpr)):
+                if getattr(ancestor, "target", None) is child:
+                    return False
+            elif isinstance(ancestor, (cst.For, cst.CompFor)):
+                if ancestor.target is child:
+                    return False
+            elif isinstance(ancestor, cst.AsName):
+                if ancestor.name is child:
+                    return False
+            elif isinstance(ancestor, cst.WithItem):
+                if ancestor.asname is child:
+                    return False
+            elif isinstance(ancestor, cst.Del):
+                if ancestor.target is child:
+                    return False
+            elif isinstance(ancestor, cst.ExceptHandler):
+                if getattr(ancestor, "name", None) is child:
+                    return False
+            child, ancestor = ancestor, self._parents.get(ancestor)
         return True
 
     def _record(
