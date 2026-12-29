@@ -13,6 +13,10 @@ at least one first-order mutant on a fault line that flips a failing test.
 
 ## Baseline carried from Part 1
 
+> Historical v6 corpus baseline (236,013 rows). The current tracked corpus was
+> rebuilt in P2.10 (237,158 rows) and its current metrics are recorded there;
+> see [`P2.10`](#p210--full-python-pipeline-reproduction-main--fixes).
+
 **BugsInPy** — 39 bugs · 263 mutable fault lines · 10/39 expressible (26%):
 
 | Model | Top-1 | Top-5 | MRR |
@@ -30,6 +34,9 @@ SBFL-ochiai 0.617 · SBFL-tarantula 0.600 · Hybrid 0.569 · ML-PMT 0.535.
 
 > Corrected for the global rank-order fix (P2.6); the Part-1 archive reports
 > MBFL-real 0.314 under the old file-first ordering (expressible unaffected).
+> **Superseded for the current repository by P2.10** (rebuilt corpus + fixed
+> SBFL coverage path): SBFL-ochiai 0.451 / tarantula 0.445, Hybrid 0.408,
+> ML-PMT 0.315, MBFL-real 0.266, MUSE 0.245; see P2.10.
 
 **QuixBugs** — 20 bugs · 13/20 expressible (65%); **QuixBugs expressible** (13):
 MBFL-real 0.756 · Hybrid 0.603 · ML-PMT 0.550 · SBFL-ochiai 0.533 ·
@@ -61,21 +68,30 @@ SIR; max score; cumulative score; mutant-faults), and Defects4J v2.0.0
 (854 active bugs / 17 projects; src+test patches; JUnit; JDK 8/11; Major/PIT).
 
 **Defects4J metadata estimate** (`mlpmt.py d4j-estimate`;
-`artifacts/defects4j_expressibility.csv`; **corrected for patch direction in
-P2.8** — Defects4J `src.patch` is reverse, fixed -> buggy):
-- shape: structural 321 (38%) · **local_edit 285 (33%)** · pure_add 248 (29%)
-- classification: pure_add 248 · net_insertion 327 · balanced 201 · net_removal 78
-- a changed/removed buggy code line exists in **606/854 (71%)** and carries a
-  mutable token in **591/854 (69%)**;
-  categories: call 532 · operator 326 · literal 294 · guard 266 · assignment 257
+`artifacts/defects4j_expressibility.csv`):
+- shape: structural 478 · **local_edit 359 (42%)** · pure_add 17
+- classification: net_removal 575 · balanced 201 · net_insertion 61 · pure_add 17
+- a removed code line carries a mutable token in **834/854 (98%)**;
+  categories: call 780 · operator 588 · literal 566 · guard 559 · assignment 449
 - literature anchors: coupling **80.7%** (Pitest+Major, ICSTW'22), strongly
   coupled **51.0%** (2023), both MBFL assertions **30.9%** (2025), ~10%
   non-mutatable statements (2016/17).
 
-**Decision:** Defects4J is plausibly **~33–80% first-order expressible** (vs
+**Decision:** Defects4J is plausibly **~40–80% first-order expressible** (vs
 BugsInPy-Python **26%**) → the Java port is justified, gated on a 1–2 bug Java
 spike (checkout → compile → mutants → JUnit → coverage). No heavy Java build
 on the laptop.
+
+> **Patch-direction correction (P2.8 on `java-defects4j`):** Defects4J
+> `src.patch` is the reverse diff (fixed → buggy), so the original estimate
+> above inverted additions/removals. Corrected 854-bug estimate: shape
+> structural 321 (38%) · **local_edit 285 (33%)** · pure_add 248 (29%);
+> classification pure_add 248 · net_insertion 327 · balanced 201 · net_removal
+> 78; a changed/removed buggy code line exists in **606/854 (71%)** and carries
+> a mutable token in **591/854 (69%)**; line categories call 532 · operator 326
+> · literal 294 · guard 266 · assignment 257. Decision becomes **~33–80%**
+> expressible. `scripts/estimate_defects4j_expressibility.py` is corrected on
+> `main` as well; see `docs/DEFECTS4J_REPLICATION_SPEC.md` for the updated table.
 
 ### P2.2 — Omission-fault mining (Block 2) — *done*
 
@@ -104,6 +120,12 @@ all in corpus, **1 expressible** (`max_sublist_sum`); 2 insertion gaps.
 omission-like are expressible). Pure omissions (`tqdm-3`, `black-19`) have no
 fault line at all. Next (B1–B3): gap ranking, insertion operators, omission
 predictor.
+
+> **Re-run note (P2.10):** with all BugsInPy checkouts provisioned, the
+> omission miner now analyses **64/64** BugsInPy bugs (the two previously
+> skipped checkouts `thefuck-18` and `black-14` now succeed), yielding
+> **35/64 omission-like** (pure_add 3: `tqdm-3`, `thefuck-18`, `black-19`;
+> net_insertion 32) and **84 total rows** (64 + 20). See P2.10 for full counts.
 
 ### P2.3 — Architecture experiments (Block 1) — *done*
 
@@ -363,6 +385,94 @@ dilutes MBFL's expressible lead; mutant-line ranking is the more informative
 readout. CIs remain very wide at n=10 / 3 expressible — treat as a smoke test,
 not a conclusion.
 
+### P2.10 — Full Python pipeline reproduction (`main`) + fixes — *done*
+
+Reproduced the entire Python pipeline from a fresh environment on the laptop
+(logs under `artifacts/logs/`): `setup`, `build --workers 4` (~4 h 56 min, 78
+checkpoints), `build-quixbugs`, `run-all` stages 1–5 (stage 6 benchmark skipped
+on request), fixed `evaluate_baselines.py`, `evaluate-quixbugs`, `build_diffuse`
++ `diffuse`, `omission`, and Block-1 experiments on both corpora.
+
+**Corpus rebuild (on `main` with expanded operators):**
+- Rebuilt `data/pairs.csv`: **237,158 rows · 78 versions · 263 fault lines**
+  (fault labels are byte-identical to the committed baseline).
+- Row delta vs committed v6 corpus: **+1,145 rows** across 67/78 versions
+  (`tqdm-2` −3,201, `tqdm-4` +3,153, etc.). Build reported **20,000 dropped
+  flaky cells** and **813 stability-ceiling mutants**.
+- Expressible count is still **10/39**, but the expressible set changed:
+  **`black-13` → `tqdm-2`** (other 9 unchanged).
+- Cause: the v7 operator expansion is still active in `mutation_engine`
+  (`OSW/VPM/ASW/FCS/cmp`), despite the older note that the experiment was
+  "reverted to v6" (only the data had been left at v6). The rebuilt corpus is
+  now committed on `main`.
+- QuixBugs rebuilt exactly as documented: **51,855 pairs · 42 versions · 44
+  fault lines · 13/20 expressible** (`20 bugs, 0 skipped`).
+
+**Two run-breaking fixes found during reproduction:**
+1. **SBFL coverage ran on raw checkouts** (`scripts/evaluate_baselines.py`,
+   `experiment_fusion.py`). Six thefuck bugs (`thefuck-5/6/7/8/13/15`) need
+   `prepare_checkout` compatibility patches (pytest 9 `get_marker` and Python
+   3.11 `getargspec`); raw suites failed collection, producing empty SBFL
+   rankings and `10^9` sentinel ranks. Added `prepared_variant_environment`
+   (prepared sandbox) + regression test. Before/after (all-bugs / expressible):
+   SBFL-ochiai 0.345/0.351 → **0.451/0.613**; SBFL-tarantula 0.340/0.302 →
+   **0.445/0.564**; Hybrid 0.302/0.301 → **0.408/0.564**; no empty rankings.
+2. **UOI generated invalid syntax on nested targets** (`for v, w` →
+   `for -v, w`), crashing `build_diffuse.py`. `_unary_insertable` now walks
+   ancestor target contexts (assignment/for/with/except/unpacking), plus
+   regression test. All 37 tests pass.
+
+**Current `main` metrics (rebuilt corpus, fixed coverage; bootstrap 95% CI):**
+
+| Method | all MRR | expr MRR (10) |
+|---|---|---|
+| SBFL-ochiai | **0.451** | 0.613 |
+| SBFL-tarantula | 0.445 | 0.564 |
+| Hybrid (SBFL+pred) | 0.408 | 0.564 |
+| ML-PMT (predicted) | 0.315 [0.196, 0.448] | 0.450 [0.215, 0.689] |
+| ML-PMT (two-stage) | 0.298 | 0.455 |
+| ML-PMT full-univ (2stg-learned) | 0.293 | 0.474 |
+| MBFL-real (Metallaxis) | 0.266 [0.064, 0.531] | **0.751** |
+| MBFL-real (MUSE) | 0.245 | 0.671 |
+
+Pair model: Brier **0.0871** · ROC AUC **0.8991** · AP **0.4795**. Compared with
+the historical v6 baseline, corrected SBFL is back at 0.451/0.445 (0.452/0.454)
+and Hybrid at 0.408 (0.407); ML-PMT max moved 0.305→0.315 while two-stage moved
+0.339→0.298; MBFL/MUSE are close (0.266/0.245 vs 0.274/0.254). Remaining
+differences are attributable to the rebuilt corpus/expressible-set shift.
+
+**QuixBugs (`evaluate-quixbugs`):** all-bug MRR MUSE **0.594** · MBFL-real
+**0.585** · Hybrid **0.492** · SBFL-ochiai **0.449** · SBFL-tarantula **0.408**
+· ML-PMT **0.406** (inside the documented 0.353–0.443 build-sensitivity range);
+`flatten` and `kheapsort` have no SBFL coverage (18-bug aggregate).
+
+**Diffuse benchmark:** ML-PMT (diffuse LOO) **0.900**, MBFL-real **0.829**,
+ML-PMT (trained on BugsInPy) **0.290**, SBFL-ochiai **0.220**, Hybrid **0.220**.
+
+**Omission mining (all 64 BugsInPy checkouts provisioned):**
+- BugsInPy **64/64 analysed** (thefuck-18 and black-14 now checkout):
+  classification net_insertion 32 · balanced 21 · net_removal 7 · pure_add 3 ·
+  no_code_change 1; **omission-like 35/64** (pure_add `tqdm-3`, `thefuck-18`,
+  `black-19`; kinds guard 20 · function 9 · control 3 · return 2 · call 1);
+  in-corpus 20, expressible 4; 43 gaps across 18 bugs.
+- QuixBugs: **3/20 omission-like** (pure_add `rpn_eval`, `shunting_yard`;
+  net_insertion `max_sublist_sum`; kinds return 2 · call 1), 1 expressible.
+- Output **84 rows** (`artifacts/omission_faults.csv`), superseding the earlier
+  82-row count (2 previously skipped checkouts now analysed).
+
+**Block-1 experiments (current rebuilt corpus; all / expr MRR):**
+- BugsInPy: mean 0.315/0.450 · max 0.341/0.547 · soft-OR 0.320/0.538 · top-2
+  0.340/0.540 · median 0.278/0.408 · sigmoid 0.323/0.583 · isotonic 0.285/0.442
+  · repair-C 0.288/0.598.
+- QuixBugs: mean 0.465/0.500 · max 0.471/0.551 · soft-OR 0.547/0.629 · top-2
+  0.468/0.549 · median 0.446/0.503 · sigmoid 0.386/0.405 · isotonic 0.411/0.488
+  · repair-C 0.398/0.487.
+
+Logs: `build_bugsinpy.log`, `build_quixbugs.log`, `run_all.log`,
+`evaluate_baselines_fixed.log`, `evaluate_quixbugs.log`, `build_diffuse.log`,
+`diffuse.log`, `omission.log`, `experiments_bugsinpy.log`,
+`experiments_quixbugs.log`, `tests_fix.log`, `tests_uoi_fix.log`.
+
 ---
 
 ## Status board
@@ -371,11 +481,11 @@ not a conclusion.
 |---|---|---|---|
 | P2.0 | Expressibility-aligned baseline (A1) | done | MBFL-real wins; ML-PMT two-stage > SBFL |
 | P2.1 | Defects4J de-risk (Block 3) | **A0 done** | corrected P2.8: 33% local-edit / 69% mutable token / 29% pure omissions / lit. 31–81% expressible; port justified, spike next |
-| P2.2 | Omission-fault mining (Block 2) | **done** | 33/62 omission-like; 5/20 in-corpus expressible; 2 pure omissions |
+| P2.2 | Omission-fault mining (Block 2) | **done** | 35/64 omission-like (P2.10; was 33/62); 4/20 in-corpus expressible; 3 pure omissions |
 | P2.3 | Architecture experiments (Block 1) | **done** | no robust cheap lift; soft-OR best; C1 needed |
 | P2.4 | Corpus expansion 39→49 | tried/reverted | +1 expressible; ML-PMT expr 0.447 |
 | P2.5 | Config lock-in: MUSE baseline + new-18 features | **done** | MUSE added (BugsInPy 0.254/0.705, QuixBugs 0.599/0.769 expr); new-18 small/NS; ordering inconsistency found |
 | P2.6 | Rank-order consistency fix | **done** | canonical global sort; MBFL-real 0.274 (was 0.314), ML-PMT 0.305; expressible unchanged |
 | P2.7 | Static propagation features (Block 4A) | **done (negative)** | +flow pair model: BugsInPy 0.302/0.521 vs 0.305/0.535; QuixBugs 0.473/0.592 vs 0.474/0.550; paired CIs include 0; stage-2 also flat/worse; not adopted |
-| P2.8 | Java/Defects4J adapter + spike (Block 4B) | **done** | generic adapter boundary + working Java pair matrix (Lang-1/Lang-27, 9,976 rows); Defects4J patch-direction correction (33% local-edit / 69% mutable / 29% pure omission) |
-| P2.9 | Java 10-bug evaluation path (Step 2) | **done** | v2: 10 bugs / 5 projects, 115,469 rows, all fault lines sampled; strict expressible 3/10 (nearby/any 4/10); overall mutant-line MBFL/MUSE 0.285, ML-PMT 0.098, SBFL-ochiai 0.179 (CIs overlap); v2 fixes line floor, broad ops, uncapped eval, full-universe reporting |
+| P2.10 | Full Python pipeline reproduction + fixes (`main`) | **done** | rebuilt 237,158 rows/78 versions/263 lines, 10/39 expr (`black-13`→`tqdm-2`); SBFL sandbox + UOI fixes; 37 tests; SBFL 0.451/0.445, Hybrid 0.408, ML-PMT 0.315, two-stage 0.298, MBFL 0.266, MUSE 0.245; QuixBugs ML-PMT 0.406; omission 84 rows; diffuse/experiments reproduced |
+| P2.8–P2.9 | Java/Defects4J adapter + 10-bug eval (`java-defects4j`) | **done** | adapter/spike + 10-bug v2: 115,469 rows, strict 3/10 expr; MBFL 0.285/0.833 expr, ML-PMT 0.098/0.162; see Java branch docs |

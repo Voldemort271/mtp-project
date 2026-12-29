@@ -17,12 +17,22 @@
   - `uv run python scripts/mlpmt.py run-all`
   - `uv run python scripts/mlpmt.py status`
 - Worker sizing: 16 GB machine → 4–6 workers; 64 GB → ~16–24.
-- Tests: `PYTHONPATH=. uv run pytest -q` (29 tests).
+- Tests: `PYTHONPATH=. uv run pytest -q` (45 tests on `java-defects4j`
+  including adapter tests; 38 on `main`).
+- Java toolchain (selective, under `mtp-java/benchmarks/work/`): JDK 11 at
+  `_tools/jdk-11.0.33.1+1`, Defects4J 3.0.1 at `_defects4j_framework` +
+  `major`, Perl modules in `_tools/perl5`, JaCoCo/JavaParser helpers under
+  `_tools/`; project repos are mirrored on demand into
+  `_defects4j_framework/project_repos/`.
 
 ## Data & repo map
 - **Tracked corpora:** `data/pairs.csv`, `data/fault_labels.csv` (BugsInPy:
-  39 bugs, 263 fault lines, 10/39 expressible). Changes are data changes —
-  report counts.
+  39 bugs, 78 versions, 263 fault lines, 237,158 rows, 10/39 expressible;
+  rebuilt in P2.10). Changes are data changes — report counts.
+- **Branches/worktrees:** `main` + `python-bugsinpy` = Python pipeline
+  (`/home/shubi/work/code/mtp`); `java-defects4j` worktree at
+  `/home/shubi/work/code/mtp-java` = adapter + Java/Defects4J spike/eval
+  (`java-spike`, `evaluate-java`). Keep fixes in sync across both branches.
 - **Regenerated / ignored:** `data/quixbugs/` (untracked → `build-quixbugs`),
   `benchmarks/`, `artifacts/`, `artifacts/logs/`.
 - **Checkpoints:** `benchmarks/work/_checkpoints/<sample_mode>/` — re-running
@@ -48,14 +58,23 @@
 - Shared helpers live in `scripts/_common.py` (`run_script`, `is_expressible`,
   `bootstrap_ci`, `load_labeled_pairs`, `PROJECT_ROOT`); don't re-implement.
 - Register new user-facing scripts in `scripts/mlpmt.py` (single entry point).
-- After refactors, re-run tests and re-verify key numbers:
-  `evaluate` MRR 0.305, `evaluate-quixbugs`, pairs AUC 0.828 / AP 0.474;
-  BugsInPy baselines SBFL 0.452–0.454, MBFL-real (Metallaxis) 0.274, MUSE 0.254.
+- After refactors, re-run tests and re-verify key numbers (current rebuilt
+  corpus, P2.10): `evaluate` MRR 0.315 (two-stage 0.298),
+  `evaluate-quixbugs` ML-PMT 0.406, pairs AUC 0.899 / AP 0.4795; BugsInPy
+  baselines SBFL 0.445–0.451 (Hybrid 0.408), MBFL-real (Metallaxis) 0.266, MUSE
+  0.245. Historical v6 numbers: 0.305, 0.828/0.474, 0.452–0.454, 0.274, 0.254.
 - Sampling knobs: `MLPMT_SAMPLE_MODE` (`stratified_floor` default, `uniform`,
   `coverage_floor`); `MLPMT_OPERATOR_WEIGHTS` (e.g. `SCP:3,ROOR:3`; weight 0
   drops an operator).
-- Keep the corpus schema stable; the BugsInPy corpus uses a 19-operator subset
-  (the engine exposes 23 families).
+- Keep the corpus schema stable; the historical v6 BugsInPy corpus used a
+  19-operator subset, the P2.10 rebuilt corpus uses the full engine (23
+  families).
+- Baseline coverage/experiments must run pytest on `make_sandbox(...)` copies
+  via `prepared_variant_environment` (never raw checkouts): thefuck 5/6/7/8/13/15
+  need `prepare_checkout` patches or SBFL rankings silently come back empty.
+- `UOI` skips nested assignment/loop/with target contexts; keep the regression
+  tests (`test_uoi_does_not_break_nested_assignment_targets`,
+  `test_baseline_coverage_uses_prepared_sandbox`).
 
 ## Guardrails & ask-first
 - **Proven dead ends** (do not repeat without new evidence): adding token

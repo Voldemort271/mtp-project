@@ -74,12 +74,12 @@ Command: `uv run python scripts/mlpmt.py d4j-estimate` (reads the local
 Defects4J framework at `benchmarks/work/_defects4j_framework`; output
 `artifacts/defects4j_expressibility.csv`, 854 rows).
 
-> **Patch-direction correction:** Defects4J's `src.patch` is the *reverse*
-> diff (fixed -> buggy), because checkout derives the buggy revision by
-> applying it to the fixed revision. The estimator originally parsed it as
-> buggy -> fixed, swapping pure additions and net removals (and reporting the
-> fixed-side lines). It now normalizes `+` lines as buggy-side changed lines
-> and `-` lines as fixed-side lines. Numbers below are post-fix.
+> **Patch-direction correction (P2.8):** Defects4J's `src.patch` is the *reverse*
+> diff (fixed → buggy), because checkout derives the buggy revision by applying
+> it to the fixed revision. The estimator originally parsed it as buggy → fixed,
+> swapping pure additions/net removals and reporting fixed-side lines. It now
+> normalizes `+` lines as buggy-side changed lines and `-` lines as fixed-side
+> lines. Numbers below are post-fix (same code on `main` and `java-defects4j`).
 
 | Metric | Result |
 |---|---|

@@ -66,11 +66,13 @@ first-order Python operators in our slice (26 %).
 | Major / PIT (Java) | traditional Java operators: AOR/LOR/COR/…, conditionals (boundary/negate), math, increments, returns, void calls, literals, etc.; `DEFAULTS` / `STRONGER` / `ALL` |
 | μBERT | token replacement predicted by a pre-trained LM (1st/2nd order) |
 | **Ours (Python, 23 families)** | **MOR** (`+ - * / @ % // **`) · **ROOR** (`== != < <= > >=, in, not in, is, is not`) · **COR** (`and`/`or`) · **CBR** (drop boolean operand) · **OSW** (operand swap) · **ASR** (`+= -= … &= |= ^= <<= >>=`) · **BOR** (`& \| ^ << >>`) · **LCR** (numeric/bool literal) · **NOTR** (`not`) · **AAR** (arg removal) · **INX** (index/slice) · **VPM** (variable ±1) · **UOI** (unary insert/remove) · **LVR** (literal-value) · **SCP** (string/regex) · **ASW** (attr-name swap) · **ATTR** (drop attr) · **CDR** (if True/False) · **RTR** (return replacement) · **ARC** (swap args) · **EXM** (`==`↔`in`) · **FCS** (call swap `any/all`, `min/max`) · **SVR** (shift arg) |
-| Corpus note | — | — | — | BugsInPy corpus was built with a **19-operator** subset (FCS, OSW, VPM, ASW not observed); QuixBugs observed 21; engine exposes 23 |
+| Corpus note | — | — | — | Historical v6 BugsInPy corpus used a **19-operator** subset (FCS, OSW, VPM, ASW not observed); the P2.10 rebuilt corpus includes the full engine (incl. `cmp`/OSW/VPM/ASW/FCS); QuixBugs observed 21; engine exposes 23 |
 
 **Gap:** our Python operator set has no `++/--`, `instanceof`-like, try/catch
 insertion, or void-call operator; Proteum/Java sets are richer in C/Java
-idioms. For Defects4J the 23 families need a Java mapping (Major/PIT).
+idioms. For Defects4J the 23 families map onto Major operators on
+`java-defects4j` (AOR/LOR/SOR/COR/ROR/ORU/LVR/STD + broadened
+LIT(STRING)/DEL(RETURN/CONT/BREAK)/EVR).
 
 ### 2.3 Mutant budget / sampling
 
@@ -135,10 +137,10 @@ by mean probability while MBFL-real uses max.
 |---|---|---|
 | Metrics | Top-N, EXAM, MAP, MPS, LIL, cumulative "score" | Top-1/5/10, MRR, EXAM, rank; overall + **expressible subset** + bootstrap 95% CIs |
 | Protocol | per-fault, independent (no learned model); MUSE/Metallaxis same fixture | **leave-one-bug-out** for ML-PMT; MBFL-real/SBFL per bug; same covered universe |
-| Cost | MUSE 14,557 mutant runs/version; Python MBFL **15,774 s/bug** avg (Rezaalipour), Java ~4,800 s/bug; 313 BugsInPy ≈ 5 CPU-months | 39-bug BugsInPy build ≈ **7–8 h @4 workers** (236,013 pairs), QuixBugs ≈ 6 min; ML-PMT inference cheap |
+| Cost | MUSE 14,557 mutant runs/version; Python MBFL **15,774 s/bug** avg (Rezaalipour), Java ~4,800 s/bug; 313 BugsInPy ≈ 5 CPU-months | 39-bug BugsInPy build ≈ **5 h @4 workers** (237,158 pairs; P2.10), QuixBugs ≈ 6 min; ML-PMT inference cheap |
 | Scale | Siemens 131, SIR 40, Defects4J 395/854/438/203/144/337, BugsInPy 135 | BugsInPy **39** (3 projects) + QuixBugs **20** |
 
-**Gaps (updated after P2.5):** MUSE baseline added (`muse_ranking`; see RESULTS_HISTORY P2.5); the kill oracle is pass/fail-only; predicted aggregation is mean-prob; rank ordering unified in P2.6 (`sort_ranking`; MBFL-real all-bugs 0.274, expressible unchanged). Static propagation/observability features were tried in P2.7 (`features/flow.py`; pair-model and stage-2): **no robust lift**, not adopted.
+**Gaps (updated after P2.10):** MUSE baseline added (`muse_ranking`; see RESULTS_HISTORY P2.5); the kill oracle is pass/fail-only; predicted aggregation is mean-prob; rank ordering unified in P2.6 (`sort_ranking`); current rebuilt corpus MBFL-real 0.266 all / 0.751 expr, MUSE 0.245 / 0.671; static propagation/observability features were tried in P2.7 (`features/flow.py`; pair-model and stage-2): **no robust lift**, not adopted. Java/Defects4J adapter, 10-bug v2 eval, and corrected patch-direction estimate are on `java-defects4j` (P2.8–P2.9).
 
 ---
 
@@ -161,8 +163,8 @@ by mean probability while MBFL-real uses max.
    want true Metallaxis semantics, record richer test outcomes (failure
    message/stack) — or state clearly we implement pass/fail Metallaxis.
 6. **Operator mapping for Java/Defects4J**: map our 23 families onto Major/PIT
-   operators; note our corpus used only 19 (BugInPy) and that Proteum/PIT cover
-   C/Java idioms we lack.
+   operators; the historical BugsInPy v6 corpus used only 19 (rebuilt P2.10 uses
+   the full engine), and Proteum/PIT cover C/Java idioms we lack.
 7. **Cost story**: Python MBFL is ~4.4 h/bug (literature); ML-PMT inference is
    seconds — quantify and foreground this in the Part-2 paper. Defects4J is the
    aligned, feasible target (Block 3 corrected: ~33 % local-edit / 69 %
