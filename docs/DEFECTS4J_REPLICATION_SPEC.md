@@ -74,27 +74,39 @@ Command: `uv run python scripts/mlpmt.py d4j-estimate` (reads the local
 Defects4J framework at `benchmarks/work/_defects4j_framework`; output
 `artifacts/defects4j_expressibility.csv`, 854 rows).
 
+> **Patch-direction correction (P2.8):** Defects4J's `src.patch` is the *reverse*
+> diff (fixed → buggy), because checkout derives the buggy revision by applying
+> it to the fixed revision. The estimator originally parsed it as buggy → fixed,
+> swapping pure additions/net removals and reporting fixed-side lines. It now
+> normalizes `+` lines as buggy-side changed lines and `-` lines as fixed-side
+> lines. Numbers below are post-fix (same code on `main` and `java-defects4j`).
+
 | Metric | Result |
 |---|---|
 | Active bugs / projects | 854 / 17 (10 deprecated skipped) |
-| Fix shape | structural 478 · **local_edit 359 (42%)** · pure_add 17 |
-| Classification | net_removal 575 · balanced 201 · net_insertion 61 · pure_add 17 |
-| Mutable token on a removed line | **834/854 (98%)** |
-| Removed-line categories | guard 559 · operator 588 · literal 566 · return 345 · assignment 449 · call 780 · control 230 · method/class 246 · new 204 · unary 181 |
+| Fix shape | structural 321 (38%) · **local_edit 285 (33%)** · pure_add 248 (29%) |
+| Classification | pure_add 248 · net_insertion 327 · balanced 201 · net_removal 78 |
+| Bugs with a changed/removed buggy code line | **606/854 (71%)** |
+| Mutable token on such a line | **591/854 (69%)** |
+| Changed-line categories | call 532 · operator 326 · literal 294 · guard 266 · assignment 257 · return 184 · method/class 105 · new 87 · unary 78 · control 76 |
 
-Per-project **local_edit** rate ranges from `Time` 26% / `Collections` 29% /
-`JacksonDatabind` 28% to `Jsoup` 57% / `Chart` 58% / `Csv` 69%.
+Per-project **local_edit** rate ranges from `Time` 15% / `Gson` 22% /
+`JacksonCore` 23% / `JacksonDatabind` 24% to `Math` 42% / `Csv` 44% /
+`Chart` 46% / `Codec` 50%.
 
 **Interpretation (estimated first-order expressible fraction, Java):**
-- conservative patch-shape heuristic: **~42%** (small in-place edits),
+- conservative patch-shape heuristic: **~33%** (small in-place edits),
+- wider mutable-line heuristic: **~69%** (a mutable token on a changed line),
 - literature coupling: **51%** (strong) to **80.7%** (broad),
 - strict both-assertions: **31%**,
-- pure omissions (no removed code line): **2%** (`pure_add`) — much lower than BugsInPy/Python.
+- pure omissions (no removed buggy code line): **29%** (`pure_add`) — a large
+  share, matching our Block-2 omission finding and the spike's non-expressible
+  Lang-1/Lang-14 cases.
 
-So the Java/Defects4J benchmark is plausibly **~40–80% expressible** — far
-above our BugsInPy-Python slice's **26%** — and supports the Java port, subject
-to the 1–2 bug spike. (Caveat: shape heuristics do not measure observability;
-treat as an estimate, not a measurement.)
+So the Java/Defects4J benchmark is plausibly **~33–80% expressible** — still
+well above our BugsInPy-Python slice's **26%** — and supports the Java port,
+subject to the 1–2 bug spike. (Caveat: shape heuristics do not measure
+observability; treat as an estimate, not a measurement.)
 
 ## 4. Reproduce
 ```bash

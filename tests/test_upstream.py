@@ -175,6 +175,27 @@ def test_baseline_coverage_uses_prepared_sandbox(tmp_path, monkeypatch):
     ).read_text()
 
 
+def test_defects4j_patch_parser_handles_reverse_diff():
+    from scripts.estimate_defects4j_expressibility import parse_patch
+
+    # Defects4J src.patch is fixed -> buggy: '+' is a buggy line the fix
+    # changes, '-' is the fixed replacement.
+    patch = (
+        "diff --git a/src/Foo.java b/src/Foo.java\n"
+        "--- a/src/Foo.java\n"
+        "+++ b/src/Foo.java\n"
+        "@@ -1 +1 @@\n"
+        "-int x = 2;\n"
+        "+int x = 1;\n"
+    )
+    parsed = parse_patch(patch)
+    assert parsed["minus_code"] == 1
+    assert parsed["plus_code"] == 1
+    assert parsed["classification"] == "balanced"
+    assert parsed["has_fault_line"] is True
+    assert parsed["has_mutatable_fault_line"] is True
+
+
 def test_fault_lines_parser_maps_patch_hunks_to_buggy_lines():
     patch = """diff --git a/tqdm/_tqdm.py b/tqdm/_tqdm.py
 @@ -41,2 +41,2 @@
